@@ -1,0 +1,63 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+// Schema mínimo (F0) apenas para validar o pipeline de migração.
+// O schema completo (Cliente, Precificação, Orçamentos, PCP, Financeiro, CRM)
+// é escrito na Fase 1 em diante.
+
+enum PapelUsuario {
+  ADMIN
+  VENDEDOR
+  PRODUCAO
+  FINANCEIRO
+}
+
+model Empresa {
+  id           String   @id @default(cuid())
+  razaoSocial  String
+  nomeFantasia String
+  cnpj         String   @unique
+  email        String?
+  telefone     String?
+  endereco     String?
+  ativo        Boolean  @default(true)
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  usuarios UsuarioEmpresa[]
+}
+
+model Usuario {
+  id        String   @id @default(cuid())
+  nome      String
+  email     String   @unique
+  senhaHash String
+  ativo     Boolean  @default(true)
+  criadoEm  DateTime @default(now())
+
+  empresas UsuarioEmpresa[]
+}
+
+model UsuarioEmpresa {
+  id        String       @id @default(cuid())
+  usuarioId String
+  empresaId String
+  papel     PapelUsuario
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+
+  @@unique([usuarioId, empresaId])
+  @@index([empresaId])
+}
