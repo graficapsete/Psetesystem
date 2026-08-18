@@ -1,0 +1,187 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { toast } from "sonner";
+import { Plus, Settings2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { produtoTemplateSchema, type ProdutoTemplateInput } from "@/lib/validators/precificacao.schema";
+import { templatesApi, type ProdutoTemplateListItem } from "@/hooks/use-precificacao";
+
+const VAZIO: ProdutoTemplateInput = { nome: "", categoria: "", unidadeBase: "M2", descricao: "" };
+
+export function TemplatesClient({ initialData }: { initialData: ProdutoTemplateListItem[] }) {
+  const { data: templates = initialData } = templatesApi.useList();
+
+  return (
+    <div className="grid gap-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold">Templates de Produto</h1>
+          <p className="text-muted-foreground">
+            Combine materiais e serviços para formar o preço de cada produto (banner, adesivo, ACM...)
+          </p>
+        </div>
+        <TemplateFormDialog trigger={<Button><Plus className="size-4" />Novo template</Button>} />
+      </div>
+
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Nome</TableHead>
+            <TableHead>Categoria</TableHead>
+            <TableHead>Unidade base</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead className="text-right">Ações</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {templates.map((template) => (
+            <TableRow key={template.id}>
+              <TableCell className="font-medium">{template.nome}</TableCell>
+              <TableCell>{template.categoria ?? "—"}</TableCell>
+              <TableCell>{template.unidadeBase}</TableCell>
+              <TableCell>
+                <Badge variant={template.ativo ? "default" : "outline"}>
+                  {template.ativo ? "Ativo" : "Inativo"}
+                </Badge>
+              </TableCell>
+              <TableCell className="text-right">
+                <Button variant="outline" size="sm" asChild>
+                  <Link href={`/precificacao/templates/${template.id}`}>
+                    <Settings2 className="size-3.5" />
+                    Composição
+                  </Link>
+                </Button>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}
+
+function TemplateFormDialog({ trigger }: { trigger: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const criar = templatesApi.useCreate();
+
+  const form = useForm<ProdutoTemplateInput>({
+    resolver: zodResolver(produtoTemplateSchema),
+    defaultValues: VAZIO,
+  });
+
+  useEffect(() => {
+    if (open) form.reset(VAZIO);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  async function onSubmit(values: ProdutoTemplateInput) {
+    try {
+      await criar.mutateAsync(values);
+      toast.success("Template criado — adicione a composição de materiais e serviços");
+      setOpen(false);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro inesperado");
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Novo template de produto</DialogTitle>
+        </DialogHeader>
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-4">
+            <FormField
+              control={form.control}
+              name="nome"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Nome</FormLabel>
+                  <FormControl>
+                    <Input placeholder="Banner Lona 440g, Adesivo Recortado..." {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <div className="grid grid-cols-2 gap-4">
+              <FormField
+                control={form.control}
+                name="categoria"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Categoria</FormLabel>
+                    <FormControl>
+                      <Input placeholder="Banners, Adesivos..." {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="unidadeBase"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Unidade base</FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <FormControl>
+                        <SelectTrigger className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="M2">m²</SelectItem>
+                        <SelectItem value="UNIDADE">Unidade</SelectItem>
+                        <SelectItem value="ML">Metro linear</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
+            <FormField
+              control={form.control}
+              name="descricao"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Descrição</FormLabel>
+                  <FormControl>
+                    <Textarea rows={2} {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <DialogFooter>
+              <Button type="submit" disabled={criar.isPending}>
+                {criar.isPending ? "Salvando..." : "Criar"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </Form>
+      </DialogContent>
+    </Dialog>
+  );
+}

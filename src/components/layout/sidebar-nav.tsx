@@ -2,7 +2,18 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Building2, Users, Contact } from "lucide-react";
+import {
+  LayoutDashboard,
+  Building2,
+  Users,
+  Contact,
+  Boxes,
+  Cog,
+  Wrench,
+  Receipt,
+  ClipboardList,
+  Sliders,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { PapelUsuario } from "@/generated/prisma/enums";
 
@@ -13,36 +24,77 @@ interface NavItem {
   papeis?: PapelUsuario[];
 }
 
-const NAV_ITEMS: NavItem[] = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/clientes", label: "Clientes", icon: Contact, papeis: ["ADMIN", "VENDEDOR"] },
-  { href: "/empresas", label: "Empresas", icon: Building2, papeis: ["ADMIN"] },
-  { href: "/funcionarios", label: "Funcionários", icon: Users, papeis: ["ADMIN"] },
+interface NavGroup {
+  label?: string;
+  items: NavItem[];
+}
+
+const NAV_GROUPS: NavGroup[] = [
+  {
+    items: [{ href: "/dashboard", label: "Dashboard", icon: LayoutDashboard }],
+  },
+  {
+    items: [{ href: "/clientes", label: "Clientes", icon: Contact, papeis: ["ADMIN", "VENDEDOR"] }],
+  },
+  {
+    label: "Precificação",
+    items: [
+      { href: "/precificacao/materiais", label: "Materiais", icon: Boxes, papeis: ["ADMIN"] },
+      { href: "/precificacao/maquinas", label: "Máquinas", icon: Cog, papeis: ["ADMIN"] },
+      {
+        href: "/precificacao/custos-fixos",
+        label: "Custos Fixos",
+        icon: Receipt,
+        papeis: ["ADMIN", "FINANCEIRO"],
+      },
+      { href: "/precificacao/servicos", label: "Serviços", icon: Wrench, papeis: ["ADMIN"] },
+      { href: "/precificacao/templates", label: "Templates", icon: ClipboardList, papeis: ["ADMIN"] },
+      { href: "/precificacao/configuracao", label: "Configuração", icon: Sliders, papeis: ["ADMIN"] },
+    ],
+  },
+  {
+    items: [
+      { href: "/empresas", label: "Empresas", icon: Building2, papeis: ["ADMIN"] },
+      { href: "/funcionarios", label: "Funcionários", icon: Users, papeis: ["ADMIN"] },
+    ],
+  },
 ];
 
 export function SidebarNav({ papel }: { papel: PapelUsuario }) {
   const pathname = usePathname();
-  const items = NAV_ITEMS.filter((item) => !item.papeis || item.papeis.includes(papel));
 
   return (
-    <nav className="grid gap-1 px-2">
-      {items.map((item) => {
-        const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-        const Icon = item.icon;
+    <nav className="grid gap-4 px-2">
+      {NAV_GROUPS.map((group, i) => {
+        const items = group.items.filter((item) => !item.papeis || item.papeis.includes(papel));
+        if (items.length === 0) return null;
         return (
-          <Link
-            key={item.href}
-            href={item.href}
-            className={cn(
-              "flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors",
-              active
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground",
+          <div key={i} className="grid gap-1">
+            {group.label && (
+              <div className="text-muted-foreground px-3 text-xs font-semibold tracking-wide uppercase">
+                {group.label}
+              </div>
             )}
-          >
-            <Icon className="size-4" />
-            {item.label}
-          </Link>
+            {items.map((item) => {
+              const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={cn(
+                    "flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                    active
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                  )}
+                >
+                  <Icon className="size-4" />
+                  {item.label}
+                </Link>
+              );
+            })}
+          </div>
         );
       })}
     </nav>
