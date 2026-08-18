@@ -1,20 +1,20 @@
 // This is your Prisma schema file,
 // learn more about it in the docs: https://pris.ly/d/prisma-schema
 
-// Get a free hosted Postgres database in seconds: `npx create-db`
-
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
 }
 
-// Schema mínimo (F0) apenas para validar o pipeline de migração.
-// O schema completo (Cliente, Precificação, Orçamentos, PCP, Financeiro, CRM)
-// é escrito na Fase 1 em diante.
+// Convenção: todo valor monetário é armazenado como Int em centavos
+// (nunca Decimal/Float) — evita erros de arredondamento e é portável
+// 1:1 para Postgres quando o projeto migrar de SQLite.
+
+// ============ FUNDAÇÃO / MULTI-TENANT ============
 
 enum PapelUsuario {
   ADMIN
@@ -35,7 +35,24 @@ model Empresa {
   criadoEm     DateTime @default(now())
   atualizadoEm DateTime @updatedAt
 
-  usuarios UsuarioEmpresa[]
+  usuarios           UsuarioEmpresa[]
+  funcionarios       Funcionario[]
+  clientes           Cliente[]
+  insumos            Insumo[]
+  maquinas           Maquina[]
+  custosFixos        CustoFixo[]
+  servicos           ServicoProducao[]
+  produtoTemplates   ProdutoTemplate[]
+  configPrecificacao ConfiguracaoPrecificacao?
+  orcamentos         Orcamento[]
+  ordensProducao     OrdemProducao[]
+  kanbanBoards       KanbanBoard[]
+  fornecedores       Fornecedor[]
+  contasPagar        ContaPagar[]
+  contasReceber      ContaReceber[]
+  lancamentosCaixa   LancamentoCaixa[]
+  leads              Lead[]
+  oportunidades      Oportunidade[]
 }
 
 model Usuario {
@@ -46,7 +63,8 @@ model Usuario {
   ativo     Boolean  @default(true)
   criadoEm  DateTime @default(now())
 
-  empresas UsuarioEmpresa[]
+  empresas    UsuarioEmpresa[]
+  funcionario Funcionario?
 }
 
 model UsuarioEmpresa {
@@ -60,4 +78,553 @@ model UsuarioEmpresa {
 
   @@unique([usuarioId, empresaId])
   @@index([empresaId])
+}
+
+model Funcionario {
+  id                 String   @id @default(cuid())
+  empresaId          String
+  usuarioId          String?  @unique
+  nome               String
+  cargo              String?
+  telefone           String?
+  email              String?
+  ativo              Boolean  @default(true)
+  percentualComissao Float?
+  criadoEm           DateTime @default(now())
+
+  empresa Empresa  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  usuario Usuario? @relation(fields: [usuarioId], references: [id])
+
+  orcamentosComoVendedor Orcamento[]                @relation("Vendedor")
+  ordensAtribuidas       OrdemProducaoResponsavel[]
+  oportunidades          Oportunidade[]
+
+  @@index([empresaId])
+}
+
+// ============ CLIENTES ============
+
+model Cliente {
+  id          String   @id @default(cuid())
+  empresaId   String
+  tipoPessoa  String // "FISICA" | "JURIDICA"
+  nome        String
+  documento   String // CPF ou CNPJ
+  email       String?
+  telefone    String?
+  observacoes String?
+  ativo       Boolean  @default(true)
+  criadoEm    DateTime @default(now())
+
+  empresa       Empresa           @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  contatos      ClienteContato[]
+  enderecos     ClienteEndereco[]
+  orcamentos    Orcamento[]
+  contasReceber ContaReceber[]
+  leads         Lead[]
+
+  @@unique([empresaId, documento])
+  @@index([empresaId])
+}
+
+model ClienteContato {
+  id        String  @id @default(cuid())
+  clienteId String
+  nome      String
+  cargo     String?
+  telefone  String?
+  email     String?
+  principal Boolean @default(false)
+
+  cliente Cliente @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+
+  @@index([clienteId])
+}
+
+model ClienteEndereco {
+  id          String  @id @default(cuid())
+  clienteId   String
+  tipo        String // "COBRANCA" | "ENTREGA" | "OUTRO"
+  logradouro  String
+  numero      String?
+  complemento String?
+  bairro      String?
+  cidade      String
+  uf          String
+  cep         String?
+
+  cliente Cliente @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+
+  @@index([clienteId])
+}
+
+// ============ MOTOR DE PRECIFICAÇÃO ============
+
+model Insumo {
+  id                    String   @id @default(cuid())
+  empresaId             String
+  nome                  String
+  unidadeMedida         String // "M2" | "ML" | "UNIDADE" | "KG" | "L"
+  custoUnitarioCentavos Int
+  percentualPerda       Float    @default(0)
+  estoqueAtual          Float?
+  ativo                 Boolean  @default(true)
+  criadoEm              DateTime @default(now())
+
+  empresa     Empresa            @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  composicoes ComposicaoInsumo[]
+
+  @@index([empresaId])
+}
+
+model Maquina {
+  id                            String  @id @default(cuid())
+  empresaId                     String
+  nome                          String
+  valorAquisicaoCentavos        Int?
+  vidaUtilMeses                 Int?
+  custoManutencaoMensalCentavos Int     @default(0)
+  horasProdutivasMes            Float   @default(160)
+  custoHoraCalculadoCentavos    Int
+  ativo                         Boolean @default(true)
+
+  empresa  Empresa           @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  servicos ServicoProducao[]
+
+  @@index([empresaId])
+}
+
+model CustoFixo {
+  id                  String   @id @default(cuid())
+  empresaId           String
+  descricao           String
+  categoria           String // "ALUGUEL" | "ENERGIA" | "SALARIOS_ADMIN" | "OUTRO"
+  valorMensalCentavos Int
+  ativo               Boolean  @default(true)
+  criadoEm            DateTime @default(now())
+
+  empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+
+  @@index([empresaId])
+}
+
+model ServicoProducao {
+  id                         String  @id @default(cuid())
+  empresaId                  String
+  nome                       String // "Impressão solvente", "Laminação", "Instalação"...
+  maquinaId                  String?
+  tempoPadraoMinutos         Float
+  unidadeReferencia          String // "POR_M2" | "POR_UNIDADE" | "POR_METRO_LINEAR" | "FIXO"
+  custoMaoDeObraHoraCentavos Int
+  ativo                      Boolean @default(true)
+
+  empresa     Empresa             @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  maquina     Maquina?            @relation(fields: [maquinaId], references: [id])
+  composicoes ComposicaoServico[]
+
+  @@index([empresaId])
+}
+
+model ProdutoTemplate {
+  id          String   @id @default(cuid())
+  empresaId   String
+  nome        String // "Banner Lona 440g", "Adesivo Recortado", "Letra Caixa ACM"
+  categoria   String?
+  unidadeBase String // "M2" | "UNIDADE" | "ML"
+  descricao   String?
+  ativo       Boolean  @default(true)
+  criadoEm    DateTime @default(now())
+
+  empresa            Empresa             @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  composicaoInsumos  ComposicaoInsumo[]
+  composicaoServicos ComposicaoServico[]
+  orcamentoItens     OrcamentoItem[]
+
+  @@index([empresaId])
+}
+
+model ComposicaoInsumo {
+  id                       String @id @default(cuid())
+  produtoTemplateId        String
+  insumoId                 String
+  quantidadePorUnidadeBase Float // ex.: 1.0 m² de lona por 1 m² de banner
+
+  produtoTemplate ProdutoTemplate @relation(fields: [produtoTemplateId], references: [id], onDelete: Cascade)
+  insumo          Insumo          @relation(fields: [insumoId], references: [id])
+
+  @@index([produtoTemplateId])
+  @@index([insumoId])
+}
+
+model ComposicaoServico {
+  id                       String @id @default(cuid())
+  produtoTemplateId        String
+  servicoId                String
+  quantidadePorUnidadeBase Float // ex.: minutos por m², ou 1 se FIXO
+
+  produtoTemplate ProdutoTemplate @relation(fields: [produtoTemplateId], references: [id], onDelete: Cascade)
+  servico         ServicoProducao @relation(fields: [servicoId], references: [id])
+
+  @@index([produtoTemplateId])
+  @@index([servicoId])
+}
+
+model ConfiguracaoPrecificacao {
+  id                      String @id @default(cuid())
+  empresaId               String @unique
+  margemLucroPadrao       Float  @default(0.30)
+  impostoPercentualPadrao Float  @default(0.08)
+  comissaoVendedorPadrao  Float  @default(0.05)
+  overheadPercentual      Float  @default(0.10)
+
+  empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+}
+
+// ============ ORÇAMENTOS ============
+
+enum StatusOrcamento {
+  RASCUNHO
+  ENVIADO
+  APROVADO
+  REJEITADO
+  EXPIRADO
+  CONVERTIDO
+}
+
+model Orcamento {
+  id                 String          @id @default(cuid())
+  empresaId          String
+  clienteId          String
+  vendedorId         String
+  numero             Int
+  versao             Int             @default(1)
+  orcamentoOrigemId  String?
+  status             StatusOrcamento @default(RASCUNHO)
+  validadeDias       Int             @default(15)
+  observacoes        String?
+  margemLucro        Float
+  impostoPercentual  Float
+  comissaoPercentual Float
+  subtotalCentavos   Int
+  descontoCentavos   Int             @default(0)
+  totalCentavos      Int
+  criadoEm           DateTime        @default(now())
+  atualizadoEm       DateTime        @updatedAt
+  aprovadoEm         DateTime?
+
+  empresa       Empresa         @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  cliente       Cliente         @relation(fields: [clienteId], references: [id])
+  vendedor      Funcionario     @relation("Vendedor", fields: [vendedorId], references: [id])
+  itens         OrcamentoItem[]
+  ordemProducao OrdemProducao?
+  contasReceber ContaReceber[]
+
+  @@unique([empresaId, numero])
+  @@index([empresaId, status])
+  @@index([clienteId])
+  @@index([vendedorId])
+}
+
+model OrcamentoItem {
+  id                     String  @id @default(cuid())
+  orcamentoId            String
+  produtoTemplateId      String?
+  descricao              String
+  quantidade             Float
+  largura                Float?
+  altura                 Float?
+  areaM2                 Float?
+  custoMateriaisCentavos Int
+  custoMaoDeObraCentavos Int
+  custoMaquinaCentavos   Int
+  custoTotalCentavos     Int
+  precoUnitarioCentavos  Int
+  precoTotalCentavos     Int
+
+  orcamento       Orcamento        @relation(fields: [orcamentoId], references: [id], onDelete: Cascade)
+  produtoTemplate ProdutoTemplate? @relation(fields: [produtoTemplateId], references: [id])
+
+  @@index([orcamentoId])
+}
+
+// ============ PCP / KANBAN GENÉRICO (reusado no CRM) ============
+
+enum TipoQuadro {
+  PCP
+  CRM
+}
+
+model KanbanBoard {
+  id        String     @id @default(cuid())
+  empresaId String
+  tipo      TipoQuadro
+  nome      String
+
+  empresa        Empresa         @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  colunas        KanbanColuna[]
+  ordensProducao OrdemProducao[]
+  oportunidades  Oportunidade[]
+
+  @@index([empresaId, tipo])
+}
+
+model KanbanColuna {
+  id       String  @id @default(cuid())
+  boardId  String
+  nome     String
+  ordem    Int
+  cor      String?
+  wipLimit Int?
+
+  board          KanbanBoard     @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  ordensProducao OrdemProducao[]
+  oportunidades  Oportunidade[]
+
+  @@index([boardId])
+}
+
+enum PrioridadeOP {
+  BAIXA
+  NORMAL
+  ALTA
+  URGENTE
+}
+
+model OrdemProducao {
+  id           String       @id @default(cuid())
+  empresaId    String
+  orcamentoId  String       @unique
+  boardId      String
+  colunaId     String
+  numero       Int
+  posicao      Int          @default(0)
+  prioridade   PrioridadeOP @default(NORMAL)
+  prazoEntrega DateTime?
+  observacoes  String?
+  criadoEm     DateTime     @default(now())
+  concluidoEm  DateTime?
+
+  empresa      Empresa                    @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  orcamento    Orcamento                  @relation(fields: [orcamentoId], references: [id])
+  board        KanbanBoard                @relation(fields: [boardId], references: [id])
+  coluna       KanbanColuna               @relation(fields: [colunaId], references: [id])
+  etapas       OrdemProducaoEtapa[]
+  responsaveis OrdemProducaoResponsavel[]
+
+  @@unique([empresaId, numero])
+  @@index([empresaId, colunaId])
+}
+
+model OrdemProducaoEtapa {
+  id              String    @id @default(cuid())
+  ordemProducaoId String
+  descricao       String
+  concluida       Boolean   @default(false)
+  ordem           Int
+  concluidaEm     DateTime?
+
+  ordemProducao OrdemProducao @relation(fields: [ordemProducaoId], references: [id], onDelete: Cascade)
+
+  @@index([ordemProducaoId])
+}
+
+model OrdemProducaoResponsavel {
+  id              String @id @default(cuid())
+  ordemProducaoId String
+  funcionarioId   String
+
+  ordemProducao OrdemProducao @relation(fields: [ordemProducaoId], references: [id], onDelete: Cascade)
+  funcionario   Funcionario   @relation(fields: [funcionarioId], references: [id])
+
+  @@unique([ordemProducaoId, funcionarioId])
+}
+
+// ============ FINANCEIRO ============
+
+model Fornecedor {
+  id        String  @id @default(cuid())
+  empresaId String
+  nome      String
+  documento String?
+  telefone  String?
+  email     String?
+  ativo     Boolean @default(true)
+
+  empresa     Empresa      @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  contasPagar ContaPagar[]
+
+  @@index([empresaId])
+}
+
+enum StatusConta {
+  PENDENTE
+  PAGO
+  ATRASADO
+  CANCELADO
+}
+
+model ContaPagar {
+  id             String      @id @default(cuid())
+  empresaId      String
+  fornecedorId   String?
+  descricao      String
+  categoria      String?
+  valorCentavos  Int
+  dataVencimento DateTime
+  dataPagamento  DateTime?
+  status         StatusConta @default(PENDENTE)
+  recorrente     Boolean     @default(false)
+
+  empresa    Empresa     @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  fornecedor Fornecedor? @relation(fields: [fornecedorId], references: [id])
+
+  @@index([empresaId, status])
+}
+
+model ContaReceber {
+  id              String      @id @default(cuid())
+  empresaId       String
+  clienteId       String
+  orcamentoId     String?
+  descricao       String
+  valorCentavos   Int
+  dataVencimento  DateTime
+  dataRecebimento DateTime?
+  status          StatusConta @default(PENDENTE)
+  numeroParcela   Int         @default(1)
+  totalParcelas   Int         @default(1)
+
+  empresa   Empresa    @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  cliente   Cliente    @relation(fields: [clienteId], references: [id])
+  orcamento Orcamento? @relation(fields: [orcamentoId], references: [id])
+
+  @@index([empresaId, status])
+  @@index([clienteId])
+}
+
+enum TipoLancamento {
+  ENTRADA
+  SAIDA
+}
+
+model LancamentoCaixa {
+  id            String         @id @default(cuid())
+  empresaId     String
+  tipo          TipoLancamento
+  descricao     String
+  valorCentavos Int
+  data          DateTime
+  origem        String? // "CONTA_RECEBER" | "CONTA_PAGAR" | "MANUAL"
+  referenciaId  String?
+
+  empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+
+  @@index([empresaId, data])
+}
+
+// ============ CRM (com estrutura pronta p/ WhatsApp) ============
+
+enum OrigemLead {
+  INDICACAO
+  SITE
+  WHATSAPP
+  TELEFONE
+  INSTAGRAM
+  OUTRO
+}
+
+model Lead {
+  id        String     @id @default(cuid())
+  empresaId String
+  clienteId String?
+  nome      String
+  telefone  String?
+  email     String?
+  origem    OrigemLead @default(OUTRO)
+  criadoEm  DateTime   @default(now())
+
+  empresa       Empresa        @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  cliente       Cliente?       @relation(fields: [clienteId], references: [id])
+  oportunidades Oportunidade[]
+
+  @@index([empresaId])
+}
+
+model Oportunidade {
+  id                    String    @id @default(cuid())
+  empresaId             String
+  leadId                String
+  boardId               String
+  colunaId              String
+  titulo                String
+  valorEstimadoCentavos Int?
+  posicao               Int       @default(0)
+  vendedorId            String?
+  criadoEm              DateTime  @default(now())
+  fechadoEm             DateTime?
+  perdido               Boolean   @default(false)
+  motivoPerda           String?
+
+  empresa    Empresa      @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  lead       Lead         @relation(fields: [leadId], references: [id])
+  board      KanbanBoard  @relation(fields: [boardId], references: [id])
+  coluna     KanbanColuna @relation(fields: [colunaId], references: [id])
+  vendedor   Funcionario? @relation(fields: [vendedorId], references: [id])
+  atividades Atividade[]
+  conversas  Conversa[]
+
+  @@index([empresaId, colunaId])
+}
+
+model Atividade {
+  id             String    @id @default(cuid())
+  oportunidadeId String
+  tipo           String // "LIGACAO" | "REUNIAO" | "TAREFA" | "EMAIL"
+  descricao      String
+  dataPrevista   DateTime?
+  concluida      Boolean   @default(false)
+  criadoEm       DateTime  @default(now())
+
+  oportunidade Oportunidade @relation(fields: [oportunidadeId], references: [id], onDelete: Cascade)
+
+  @@index([oportunidadeId])
+}
+
+enum CanalConversa {
+  WHATSAPP
+  EMAIL
+  MANUAL
+}
+
+// Estrutura pronta para plugar um provedor de WhatsApp depois
+// (Meta Cloud API, Twilio, Z-API etc.) — sem integração real ainda.
+model Conversa {
+  id                   String        @id @default(cuid())
+  oportunidadeId       String?
+  canal                CanalConversa
+  identificadorExterno String? // ex.: número de telefone / thread id do provedor
+  criadoEm             DateTime      @default(now())
+
+  oportunidade Oportunidade? @relation(fields: [oportunidadeId], references: [id])
+  mensagens    Mensagem[]
+
+  @@index([oportunidadeId])
+}
+
+enum DirecaoMensagem {
+  ENTRADA
+  SAIDA
+}
+
+model Mensagem {
+  id          String          @id @default(cuid())
+  conversaId  String
+  direcao     DirecaoMensagem
+  conteudo    String
+  enviadaEm   DateTime        @default(now())
+  statusEnvio String? // "ENVIADA" | "ENTREGUE" | "LIDA" | "FALHA"
+
+  conversa Conversa @relation(fields: [conversaId], references: [id], onDelete: Cascade)
+
+  @@index([conversaId])
 }

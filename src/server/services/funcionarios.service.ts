@@ -1,0 +1,55 @@
+import { prisma } from "@/lib/prisma";
+import { hashPassword } from "@/lib/auth/password";
+import type { FuncionarioInput } from "@/lib/validators/funcionario.schema";
+import type { PapelUsuario } from "@/generated/prisma/enums";
+
+export function listFuncionarios(empresaId: string) {
+  return prisma.funcionario.findMany({
+    where: { empresaId },
+    include: { usuario: { select: { email: true } } },
+    orderBy: { nome: "asc" },
+  });
+}
+
+export async function createFuncionario(empresaId: string, data: FuncionarioInput) {
+  return prisma.$transaction(async (tx) => {
+    let usuarioId: string | undefined;
+
+    if (data.criarAcesso) {
+      const existente = await tx.usuario.findUnique({ where: { email: data.email! } });
+      if (existente) {
+        throw new Error("Já existe um usuário com este e-mail");
+      }
+      const usuario = await tx.usuario.create({
+        data: {
+          nome: data.nome,
+          email: data.email!,
+          senhaHash: await hashPassword(data.senha!),
+        },
+      });
+      await tx.usuarioEmpresa.create({
+        data: { usuarioId: usuario.id, empresaId, papel: data.papel as PapelUsuario },
+      });
+      usuarioId = usuario.id;
+    }
+
+    return tx.funcionario.create({
+      data: {
+        empresaId,
+        usuarioId,
+        nome: data.nome,
+        cargo: data.cargo || null,
+        telefone: data.telefone || null,
+        email: data.email || null,
+        percentualComissao: data.percentualComissao ?? null,
+      },
+    });
+  });
+}
+
+export function setFuncionarioAtivo(empresaId: string, id: string, ativo: boolean) {
+  return prisma.funcionario.update({
+    where: { id, empresaId },
+    data: { ativo },
+  });
+}
