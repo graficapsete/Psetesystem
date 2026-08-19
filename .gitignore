@@ -38,6 +38,9 @@ yarn-error.log*
 /dev.db
 /dev.db-journal
 
+# arquivos enviados pelos usuários (armazenamento local em dev)
+/uploads
+
 # Claude Code local session state
 .claude/scheduled_tasks.lock
 

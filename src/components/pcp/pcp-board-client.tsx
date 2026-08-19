@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { KanbanBoard } from "@/components/kanban/kanban-board";
 import type { KanbanCardData } from "@/components/kanban/types";
@@ -16,6 +17,7 @@ const PRIORIDADE_LABEL: Record<string, string> = {
 export function PcpBoardClient({ initialData }: { initialData: QuadroPCP }) {
   const { data: board = initialData } = useQuadroPCP(initialData);
   const mover = useMoverOrdemProducao();
+  const router = useRouter();
 
   const cards: KanbanCardData[] = board.ordensProducao.map((o) => ({
     id: o.id,
@@ -29,6 +31,10 @@ export function PcpBoardClient({ initialData }: { initialData: QuadroPCP }) {
       ...o.responsaveis.map((r) => r.funcionario.nome),
     ].filter(Boolean),
   }));
+
+  function handleCardClick(card: { id: string }) {
+    router.push(`/pcp/ordens/${card.id}`);
+  }
 
   async function handleCardMove(cardId: string, toColumnId: string, toPosition: number) {
     try {
@@ -49,6 +55,7 @@ export function PcpBoardClient({ initialData }: { initialData: QuadroPCP }) {
         columns={board.colunas.sort((a, b) => a.ordem - b.ordem)}
         cards={cards}
         onCardMove={handleCardMove}
+        onCardClick={handleCardClick}
       />
     </div>
   );

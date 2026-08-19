@@ -14,3 +14,26 @@ export function formatCentavos(centavos: number): string {
 export function formatPercentual(fracao: number): string {
   return (fracao * 100).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "%"
 }
+
+/** Formata minutos como "1h 30min" ou "45min". */
+export function formatMinutos(totalMinutos: number): string {
+  const minutos = Math.round(totalMinutos)
+  const horas = Math.floor(minutos / 60)
+  const resto = minutos % 60
+  if (horas === 0) return `${resto}min`
+  if (resto === 0) return `${horas}h`
+  return `${horas}h ${resto}min`
+}
+
+/** Formata um tamanho em bytes como "1.2 MB". */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  const unidades = ["KB", "MB", "GB"]
+  let valor = bytes / 1024
+  let i = 0
+  while (valor >= 1024 && i < unidades.length - 1) {
+    valor /= 1024
+    i++
+  }
+  return `${valor.toFixed(1)} ${unidades[i]}`
+}

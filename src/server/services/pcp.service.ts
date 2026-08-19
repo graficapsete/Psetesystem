@@ -51,8 +51,20 @@ export function getOrdemProducao(empresaId: string, id: string) {
           itens: true,
         },
       },
-      etapas: { orderBy: { ordem: "asc" } },
+      etapas: {
+        orderBy: { ordem: "asc" },
+        include: {
+          apontamentos: {
+            orderBy: { inicio: "asc" },
+            include: { funcionario: { select: { id: true, nome: true } } },
+          },
+        },
+      },
       responsaveis: { include: { funcionario: { select: { id: true, nome: true } } } },
+      arquivos: {
+        orderBy: { criadoEm: "desc" },
+        include: { enviadoPor: { select: { id: true, nome: true } } },
+      },
     },
   });
 }
@@ -74,5 +86,105 @@ export async function removerResponsavel(empresaId: string, ordemId: string, fun
 
   return prisma.ordemProducaoResponsavel.delete({
     where: { ordemProducaoId_funcionarioId: { ordemProducaoId: ordemId, funcionarioId } },
+  });
+}
+
+export async function getFuncionarioIdDoUsuario(empresaId: string, usuarioId: string) {
+  const funcionario = await prisma.funcionario.findFirst({
+    where: { empresaId, usuarioId },
+    select: { id: true },
+  });
+  return funcionario?.id ?? null;
+}
+
+async function proximaOrdemEtapa(ordemProducaoId: string): Promise<number> {
+  const ultima = await prisma.ordemProducaoEtapa.findFirst({
+    where: { ordemProducaoId },
+    orderBy: { ordem: "desc" },
+    select: { ordem: true },
+  });
+  return (ultima?.ordem ?? 0) + 1;
+}
+
+export async function criarEtapa(
+  empresaId: string,
+  ordemId: string,
+  data: { descricao: string; tempoPlanejadoMinutos?: number | null },
+) {
+  const ordem = await prisma.ordemProducao.findFirst({ where: { id: ordemId, empresaId } });
+  if (!ordem) throw new Error("Ordem de produção não encontrada");
+
+  return prisma.ordemProducaoEtapa.create({
+    data: {
+      ordemProducaoId: ordemId,
+      descricao: data.descricao,
+      tempoPlanejadoMinutos: data.tempoPlanejadoMinutos ?? null,
+      ordem: await proximaOrdemEtapa(ordemId),
+    },
+  });
+}
+
+async function getEtapaValidada(empresaId: string, ordemId: string, etapaId: string) {
+  const etapa = await prisma.ordemProducaoEtapa.findFirst({
+    where: { id: etapaId, ordemProducaoId: ordemId, ordemProducao: { empresaId } },
+  });
+  if (!etapa) throw new Error("Etapa não encontrada");
+  return etapa;
+}
+
+export async function iniciarApontamento(
+  empresaId: string,
+  ordemId: string,
+  etapaId: string,
+  funcionarioId: string | null,
+) {
+  const etapa = await getEtapaValidada(empresaId, ordemId, etapaId);
+  if (etapa.concluida) throw new Error("Esta etapa já foi concluída");
+
+  const emAndamento = await prisma.apontamentoProducao.findFirst({
+    where: { etapaId, fim: null },
+  });
+  if (emAndamento) throw new Error("Já existe um apontamento em andamento para esta etapa");
+
+  return prisma.apontamentoProducao.create({
+    data: { etapaId, funcionarioId },
+  });
+}
+
+export async function pararApontamento(empresaId: string, ordemId: string, etapaId: string) {
+  await getEtapaValidada(empresaId, ordemId, etapaId);
+
+  const emAndamento = await prisma.apontamentoProducao.findFirst({
+    where: { etapaId, fim: null },
+  });
+  if (!emAndamento) throw new Error("Nenhum apontamento em andamento para esta etapa");
+
+  return prisma.apontamentoProducao.update({
+    where: { id: emAndamento.id },
+    data: { fim: new Date() },
+  });
+}
+
+export async function concluirEtapa(empresaId: string, ordemId: string, etapaId: string) {
+  await getEtapaValidada(empresaId, ordemId, etapaId);
+
+  return prisma.$transaction(async (tx) => {
+    await tx.apontamentoProducao.updateMany({
+      where: { etapaId, fim: null },
+      data: { fim: new Date() },
+    });
+    return tx.ordemProducaoEtapa.update({
+      where: { id: etapaId },
+      data: { concluida: true, concluidaEm: new Date() },
+    });
+  });
+}
+
+export async function reabrirEtapa(empresaId: string, ordemId: string, etapaId: string) {
+  await getEtapaValidada(empresaId, ordemId, etapaId);
+
+  return prisma.ordemProducaoEtapa.update({
+    where: { id: etapaId },
+    data: { concluida: false, concluidaEm: null },
   });
 }

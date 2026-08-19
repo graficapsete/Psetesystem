@@ -65,8 +65,9 @@ model Usuario {
   ativo     Boolean  @default(true)
   criadoEm  DateTime @default(now())
 
-  empresas    UsuarioEmpresa[]
-  funcionario Funcionario?
+  empresas         UsuarioEmpresa[]
+  funcionario      Funcionario?
+  arquivosEnviados ArquivoArte[]
 }
 
 model UsuarioEmpresa {
@@ -100,6 +101,7 @@ model Funcionario {
   orcamentosComoVendedor Orcamento[]                @relation("Vendedor")
   ordensAtribuidas       OrdemProducaoResponsavel[]
   oportunidades          Oportunidade[]
+  apontamentos           ApontamentoProducao[]
 
   @@index([empresaId])
 }
@@ -489,20 +491,52 @@ model OrdemProducao {
   coluna       KanbanColuna               @relation(fields: [colunaId], references: [id])
   etapas       OrdemProducaoEtapa[]
   responsaveis OrdemProducaoResponsavel[]
+  arquivos     ArquivoArte[]
 
   @@unique([empresaId, numero])
   @@index([empresaId, colunaId])
 }
 
 model OrdemProducaoEtapa {
-  id              String    @id @default(cuid())
+  id                    String    @id @default(cuid())
+  ordemProducaoId       String
+  descricao             String
+  concluida             Boolean   @default(false)
+  ordem                 Int
+  concluidaEm           DateTime?
+  tempoPlanejadoMinutos Int?
+
+  ordemProducao OrdemProducao         @relation(fields: [ordemProducaoId], references: [id], onDelete: Cascade)
+  apontamentos  ApontamentoProducao[]
+
+  @@index([ordemProducaoId])
+}
+
+model ApontamentoProducao {
+  id            String    @id @default(cuid())
+  etapaId       String
+  funcionarioId String?
+  inicio        DateTime  @default(now())
+  fim           DateTime?
+
+  etapa       OrdemProducaoEtapa @relation(fields: [etapaId], references: [id], onDelete: Cascade)
+  funcionario Funcionario?       @relation(fields: [funcionarioId], references: [id])
+
+  @@index([etapaId])
+}
+
+model ArquivoArte {
+  id             String   @id @default(cuid())
   ordemProducaoId String
-  descricao       String
-  concluida       Boolean   @default(false)
-  ordem           Int
-  concluidaEm     DateTime?
+  nomeArquivo    String
+  nomeArmazenado String
+  mimeType       String
+  tamanhoBytes   Int
+  enviadoPorId   String?
+  criadoEm       DateTime @default(now())
 
   ordemProducao OrdemProducao @relation(fields: [ordemProducaoId], references: [id], onDelete: Cascade)
+  enviadoPor    Usuario?      @relation(fields: [enviadoPorId], references: [id])
 
   @@index([ordemProducaoId])
 }
