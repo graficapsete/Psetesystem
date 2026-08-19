@@ -47,7 +47,7 @@ export default function LoginPage() {
   }
 
   return (
-    <Card>
+    <Card className="bg-popover shadow-xl">
       <CardHeader>
         <CardTitle>Entrar</CardTitle>
         <CardDescription>Acesse o sistema de gestão</CardDescription>

@@ -1,11 +1,16 @@
 import { notFound } from "next/navigation";
-import { getOrcamentoPorTokenPublico } from "@/server/services/orcamentos.service";
+import {
+  getOrcamentoPorTokenPublico,
+  registrarVisualizacaoOrcamento,
+} from "@/server/services/orcamentos.service";
 import { OrcamentoPublicoClient } from "@/components/orcamentos/orcamento-publico-client";
 
 export default async function OrcamentoPublicoPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const orcamento = await getOrcamentoPorTokenPublico(token);
   if (!orcamento) notFound();
+
+  await registrarVisualizacaoOrcamento(orcamento.id);
 
   return (
     <OrcamentoPublicoClient

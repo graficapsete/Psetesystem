@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { LogOut, ChevronDown } from "lucide-react";
+import { LogOut, ChevronDown, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -12,6 +12,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { ThemeToggle } from "@/components/layout/theme-toggle";
 
 interface Empresa {
   id: string;
@@ -52,7 +53,7 @@ export function Topbar({
   }
 
   return (
-    <header className="flex h-14 items-center justify-between border-b px-4">
+    <header className="bg-sidebar text-sidebar-foreground ring-sidebar-border flex h-14 shrink-0 items-center justify-between rounded-2xl px-4 shadow-lg ring-1">
       {empresasDisponiveis.length > 1 ? (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -75,8 +76,22 @@ export function Topbar({
         <span className="text-sm font-medium">{empresaNome}</span>
       )}
 
-      <div className="flex items-center gap-3">
-        <span className="text-muted-foreground text-sm">{usuarioNome}</span>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="text-muted-foreground hover:text-foreground mx-2 hidden max-w-xs flex-1 items-center justify-between gap-2 font-normal sm:flex"
+        onClick={() => window.dispatchEvent(new Event("abrir-navegacao-rapida"))}
+      >
+        <span className="flex items-center gap-2">
+          <Search className="size-3.5" />
+          Buscar ou navegar...
+        </span>
+        <kbd className="bg-muted/60 rounded border px-1.5 py-0.5 font-mono text-[10px]">Ctrl K</kbd>
+      </Button>
+
+      <div className="flex items-center gap-1">
+        <span className="text-muted-foreground mr-2 text-sm">{usuarioNome}</span>
+        <ThemeToggle />
         <Button variant="ghost" size="icon" onClick={sair} title="Sair">
           <LogOut className="size-4" />
         </Button>

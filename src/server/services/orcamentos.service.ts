@@ -24,6 +24,8 @@ export function getOrcamento(empresaId: string, id: string) {
       vendedor: { select: { id: true, nome: true } },
       itens: { include: { produtoTemplate: { select: { nome: true, unidadeBase: true } } } },
       ordemProducao: { select: { id: true, numero: true } },
+      _count: { select: { visualizacoes: true } },
+      visualizacoes: { orderBy: { visualizadoEm: "desc" }, take: 1, select: { visualizadoEm: true } },
     },
   });
 }
@@ -243,6 +245,10 @@ export function getOrcamentoPorTokenPublico(token: string) {
       itens: true,
     },
   });
+}
+
+export async function registrarVisualizacaoOrcamento(orcamentoId: string) {
+  await prisma.orcamentoVisualizacao.create({ data: { orcamentoId } });
 }
 
 export async function responderOrcamentoPublico(token: string, aprovado: boolean) {

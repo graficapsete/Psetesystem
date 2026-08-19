@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useState } from "react";
-import { ArrowLeft, Download, Link2 } from "lucide-react";
+import { ArrowLeft, Download, Link2, Eye } from "lucide-react";
+import { formatDistanceToNow } from "date-fns";
+import { ptBR } from "date-fns/locale";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
@@ -102,6 +104,29 @@ export function OrcamentoDetalheClient({ orcamento: inicial }: { orcamento: Orca
             <p className="text-muted-foreground">
               {orcamento.cliente.nome} · Vendedor: {orcamento.vendedor.nome}
             </p>
+            {orcamento.linkPublicoToken && (
+              <div className="text-muted-foreground mt-1 flex items-center gap-1.5 text-sm">
+                <Eye className="size-3.5" />
+                {orcamento._count.visualizacoes === 0 ? (
+                  <span>O cliente ainda não abriu o link</span>
+                ) : (
+                  <span>
+                    Visualizado {orcamento._count.visualizacoes}{" "}
+                    {orcamento._count.visualizacoes === 1 ? "vez" : "vezes"} pelo cliente
+                    {orcamento.visualizacoes[0] && (
+                      <>
+                        {" "}
+                        · última{" "}
+                        {formatDistanceToNow(new Date(orcamento.visualizacoes[0].visualizadoEm), {
+                          locale: ptBR,
+                          addSuffix: true,
+                        })}
+                      </>
+                    )}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
           <div className="flex gap-2">
             <Button variant="outline" size="icon" asChild title="Baixar PDF">

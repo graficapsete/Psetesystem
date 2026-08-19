@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getOrcamentoPorTokenPublico } from "@/server/services/orcamentos.service";
+import {
+  getOrcamentoPorTokenPublico,
+  registrarVisualizacaoOrcamento,
+} from "@/server/services/orcamentos.service";
 
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
@@ -7,5 +10,6 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   if (!orcamento) {
     return NextResponse.json({ error: "Orçamento não encontrado" }, { status: 404 });
   }
+  await registrarVisualizacaoOrcamento(orcamento.id);
   return NextResponse.json(orcamento);
 }

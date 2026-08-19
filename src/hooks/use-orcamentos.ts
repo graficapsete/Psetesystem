@@ -42,6 +42,9 @@ export interface OrcamentoDetalhe extends OrcamentoListItem {
   vendedor: { id: string; nome: string };
   itens: OrcamentoItemDetalhe[];
   ordemProducao: { id: string; numero: number } | null;
+  linkPublicoToken: string | null;
+  _count: { visualizacoes: number };
+  visualizacoes: { visualizadoEm: string }[];
 }
 
 async function fetchJson<T>(input: RequestInfo, init?: RequestInit): Promise<T> {

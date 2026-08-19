@@ -17,6 +17,7 @@ export default async function OrcamentoDetalhePage({ params }: { params: Promise
       orcamento={{
         ...orcamento,
         criadoEm: orcamento.criadoEm.toISOString(),
+        visualizacoes: orcamento.visualizacoes.map((v) => ({ visualizadoEm: v.visualizadoEm.toISOString() })),
       }}
     />
   );

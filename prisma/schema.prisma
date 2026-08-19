@@ -380,17 +380,28 @@ model Orcamento {
   atualizadoEm       DateTime        @updatedAt
   aprovadoEm         DateTime?
 
-  empresa       Empresa         @relation(fields: [empresaId], references: [id], onDelete: Cascade)
-  cliente       Cliente         @relation(fields: [clienteId], references: [id])
-  vendedor      Funcionario     @relation("Vendedor", fields: [vendedorId], references: [id])
+  empresa       Empresa                 @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  cliente       Cliente                 @relation(fields: [clienteId], references: [id])
+  vendedor      Funcionario             @relation("Vendedor", fields: [vendedorId], references: [id])
   itens         OrcamentoItem[]
   ordemProducao OrdemProducao?
   contasReceber ContaReceber[]
+  visualizacoes OrcamentoVisualizacao[]
 
   @@unique([empresaId, numero])
   @@index([empresaId, status])
   @@index([clienteId])
   @@index([vendedorId])
+}
+
+model OrcamentoVisualizacao {
+  id            String   @id @default(cuid())
+  orcamentoId   String
+  visualizadoEm DateTime @default(now())
+
+  orcamento Orcamento @relation(fields: [orcamentoId], references: [id], onDelete: Cascade)
+
+  @@index([orcamentoId])
 }
 
 model OrcamentoItem {

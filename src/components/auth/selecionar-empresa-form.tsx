@@ -39,7 +39,7 @@ export function SelecionarEmpresaForm({ empresas }: { empresas: Empresa[] }) {
   }
 
   return (
-    <Card>
+    <Card className="bg-popover shadow-xl">
       <CardHeader>
         <CardTitle>Selecione a empresa</CardTitle>
         <CardDescription>Você tem acesso a mais de uma empresa (CNPJ)</CardDescription>
