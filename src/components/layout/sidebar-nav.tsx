@@ -15,6 +15,10 @@ import {
   Sliders,
   FileText,
   Kanban,
+  Truck,
+  Wallet,
+  ArrowDownCircle,
+  ArrowUpCircle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { PapelUsuario } from "@/generated/prisma/enums";
@@ -56,6 +60,35 @@ const NAV_GROUPS: NavGroup[] = [
       { href: "/precificacao/servicos", label: "Serviços", icon: Wrench, papeis: ["ADMIN"] },
       { href: "/precificacao/templates", label: "Templates", icon: ClipboardList, papeis: ["ADMIN"] },
       { href: "/precificacao/configuracao", label: "Configuração", icon: Sliders, papeis: ["ADMIN"] },
+    ],
+  },
+  {
+    label: "Financeiro",
+    items: [
+      {
+        href: "/financeiro/contas-a-pagar",
+        label: "Contas a Pagar",
+        icon: ArrowUpCircle,
+        papeis: ["ADMIN", "FINANCEIRO"],
+      },
+      {
+        href: "/financeiro/contas-a-receber",
+        label: "Contas a Receber",
+        icon: ArrowDownCircle,
+        papeis: ["ADMIN", "FINANCEIRO"],
+      },
+      {
+        href: "/financeiro/fluxo-de-caixa",
+        label: "Fluxo de Caixa",
+        icon: Wallet,
+        papeis: ["ADMIN", "FINANCEIRO"],
+      },
+      {
+        href: "/financeiro/fornecedores",
+        label: "Fornecedores",
+        icon: Truck,
+        papeis: ["ADMIN", "FINANCEIRO"],
+      },
     ],
   },
   {

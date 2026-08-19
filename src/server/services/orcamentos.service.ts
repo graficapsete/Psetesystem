@@ -193,6 +193,19 @@ export async function converterEmOrdemProducao(empresaId: string, orcamentoId: s
 
     await tx.orcamento.update({ where: { id: orcamentoId }, data: { status: "CONVERTIDO" } });
 
+    const dataVencimento = new Date();
+    dataVencimento.setDate(dataVencimento.getDate() + 30);
+    await tx.contaReceber.create({
+      data: {
+        empresaId,
+        clienteId: orcamento.clienteId,
+        orcamentoId,
+        descricao: `Orçamento #${orcamento.numero}`,
+        valorCentavos: orcamento.totalCentavos,
+        dataVencimento,
+      },
+    });
+
     return ordemProducao;
   });
 }
