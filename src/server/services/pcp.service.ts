@@ -46,6 +46,70 @@ export async function getQuadroPCP(empresaId: string) {
   return board;
 }
 
+async function getBoardPCP(empresaId: string) {
+  const board = await prisma.kanbanBoard.findFirst({ where: { empresaId, tipo: "PCP" } });
+  if (!board) throw new Error("Quadro PCP não encontrado");
+  return board;
+}
+
+export async function criarColuna(
+  empresaId: string,
+  data: { nome: string; cor?: string | null; wipLimit?: number | null },
+) {
+  const board = await getBoardPCP(empresaId);
+  const ultima = await prisma.kanbanColuna.findFirst({
+    where: { boardId: board.id },
+    orderBy: { ordem: "desc" },
+  });
+  return prisma.kanbanColuna.create({
+    data: {
+      boardId: board.id,
+      nome: data.nome,
+      cor: data.cor || null,
+      wipLimit: data.wipLimit ?? null,
+      ordem: (ultima?.ordem ?? -1) + 1,
+    },
+  });
+}
+
+async function getColunaValidada(empresaId: string, colunaId: string) {
+  const coluna = await prisma.kanbanColuna.findFirst({
+    where: { id: colunaId, board: { empresaId, tipo: "PCP" } },
+  });
+  if (!coluna) throw new Error("Coluna não encontrada");
+  return coluna;
+}
+
+export async function atualizarColuna(
+  empresaId: string,
+  colunaId: string,
+  data: { nome?: string; cor?: string | null; wipLimit?: number | null },
+) {
+  await getColunaValidada(empresaId, colunaId);
+  return prisma.kanbanColuna.update({
+    where: { id: colunaId },
+    data: {
+      ...(data.nome !== undefined && { nome: data.nome }),
+      ...(data.cor !== undefined && { cor: data.cor || null }),
+      ...(data.wipLimit !== undefined && { wipLimit: data.wipLimit }),
+    },
+  });
+}
+
+export async function excluirColuna(empresaId: string, colunaId: string) {
+  const coluna = await getColunaValidada(empresaId, colunaId);
+
+  const totalColunas = await prisma.kanbanColuna.count({ where: { boardId: coluna.boardId } });
+  if (totalColunas <= 1) throw new Error("O quadro precisa ter ao menos uma coluna");
+
+  const totalCards = await prisma.ordemProducao.count({ where: { colunaId } });
+  if (totalCards > 0) {
+    throw new Error(`Mova as ${totalCards} ordem(ns) desta coluna para outra antes de excluí-la`);
+  }
+
+  return prisma.kanbanColuna.delete({ where: { id: colunaId } });
+}
+
 export async function moverOrdemProducao(
   empresaId: string,
   ordemId: string,

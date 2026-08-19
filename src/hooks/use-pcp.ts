@@ -47,6 +47,48 @@ export function useQuadroPCP(initialData?: QuadroPCP) {
   });
 }
 
+export function useCriarColuna() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data: { nome: string; cor?: string | null; wipLimit?: number | null }) =>
+      fetchJson("/api/pcp/quadro/colunas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["pcp-quadro"] }),
+  });
+}
+
+export function useAtualizarColuna() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      ...data
+    }: {
+      id: string;
+      nome?: string;
+      cor?: string | null;
+      wipLimit?: number | null;
+    }) =>
+      fetchJson(`/api/pcp/quadro/colunas/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["pcp-quadro"] }),
+  });
+}
+
+export function useExcluirColuna() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => fetchJson(`/api/pcp/quadro/colunas/${id}`, { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["pcp-quadro"] }),
+  });
+}
+
 export function useMoverOrdemProducao() {
   const qc = useQueryClient();
   return useMutation({

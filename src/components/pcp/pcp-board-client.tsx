@@ -6,14 +6,22 @@ import { toast } from "sonner";
 import { KanbanBoard } from "@/components/kanban/kanban-board";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import type { StatusTone } from "@/components/ui/status-badge";
-import type { KanbanCardData } from "@/components/kanban/types";
-import { useMoverOrdemProducao, useQuadroPCP, type QuadroPCP } from "@/hooks/use-pcp";
+import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
+import type { KanbanCardData, KanbanColumnData } from "@/components/kanban/types";
+import { useMoverOrdemProducao, useQuadroPCP, type QuadroPCP, type KanbanColunaItem } from "@/hooks/use-pcp";
+import { ColunaFormDialog } from "@/components/pcp/coluna-form-dialog";
 import { formatCentavos, cn } from "@/lib/utils";
 
 const PRIORIDADE_LABEL: Record<string, string> = {
   BAIXA: "Baixa",
   NORMAL: "",
+  ALTA: "Alta",
+  URGENTE: "Urgente",
+};
+
+const PRIORIDADE_FILTRO_LABEL: Record<string, string> = {
+  BAIXA: "Baixa",
+  NORMAL: "Normal",
   ALTA: "Alta",
   URGENTE: "Urgente",
 };
@@ -30,6 +38,11 @@ export function PcpBoardClient({ initialData }: { initialData: QuadroPCP }) {
   const mover = useMoverOrdemProducao();
   const router = useRouter();
   const [categoriasAtivas, setCategoriasAtivas] = useState<Set<string>>(new Set());
+  const [prioridadesAtivas, setPrioridadesAtivas] = useState<Set<string>>(new Set());
+  const [colunaDialog, setColunaDialog] = useState<{ open: boolean; coluna: KanbanColunaItem | null }>({
+    open: false,
+    coluna: null,
+  });
 
   const categorias = useMemo(() => {
     const set = new Set<string>();
@@ -41,14 +54,16 @@ export function PcpBoardClient({ initialData }: { initialData: QuadroPCP }) {
     return Array.from(set).sort();
   }, [board.ordensProducao]);
 
-  const ordensFiltradas =
-    categoriasAtivas.size === 0
-      ? board.ordensProducao
-      : board.ordensProducao.filter((o) =>
-          o.orcamento.itens.some(
-            (item) => item.produtoTemplate?.categoria && categoriasAtivas.has(item.produtoTemplate.categoria),
-          ),
-        );
+  const ordensFiltradas = board.ordensProducao.filter((o) => {
+    if (categoriasAtivas.size > 0) {
+      const bate = o.orcamento.itens.some(
+        (item) => item.produtoTemplate?.categoria && categoriasAtivas.has(item.produtoTemplate.categoria),
+      );
+      if (!bate) return false;
+    }
+    if (prioridadesAtivas.size > 0 && !prioridadesAtivas.has(o.prioridade)) return false;
+    return true;
+  });
 
   const cards: KanbanCardData[] = ordensFiltradas.map((o) => {
     const prazoDate = o.prazoEntrega ? new Date(o.prazoEntrega) : null;
@@ -86,6 +101,15 @@ export function PcpBoardClient({ initialData }: { initialData: QuadroPCP }) {
     });
   }
 
+  function togglePrioridade(prioridade: string) {
+    setPrioridadesAtivas((prev) => {
+      const next = new Set(prev);
+      if (next.has(prioridade)) next.delete(prioridade);
+      else next.add(prioridade);
+      return next;
+    });
+  }
+
   function handleCardClick(card: { id: string }) {
     router.push(`/pcp/ordens/${card.id}`);
   }
@@ -98,6 +122,15 @@ export function PcpBoardClient({ initialData }: { initialData: QuadroPCP }) {
     }
   }
 
+  function abrirNovaColuna() {
+    setColunaDialog({ open: true, coluna: null });
+  }
+
+  function editarColuna(column: KanbanColumnData) {
+    const coluna = board.colunas.find((c) => c.id === column.id) ?? null;
+    setColunaDialog({ open: true, coluna });
+  }
+
   return (
     <div className="grid gap-4">
       <div>
@@ -105,26 +138,57 @@ export function PcpBoardClient({ initialData }: { initialData: QuadroPCP }) {
         <p className="text-muted-foreground">Arraste os cards entre as colunas para atualizar o status</p>
       </div>
 
-      {categorias.length > 0 && (
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        {categorias.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-muted-foreground text-xs font-medium">Categoria:</span>
+            {categorias.map((categoria) => (
+              <Badge
+                key={categoria}
+                variant={categoriasAtivas.has(categoria) ? "default" : "outline"}
+                className={cn("cursor-pointer select-none", !categoriasAtivas.has(categoria) && "hover:bg-muted")}
+                onClick={() => toggleCategoria(categoria)}
+              >
+                {categoria}
+              </Badge>
+            ))}
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-muted-foreground text-xs font-medium">Categoria:</span>
-          {categorias.map((categoria) => (
-            <Badge
-              key={categoria}
-              variant={categoriasAtivas.has(categoria) ? "default" : "outline"}
-              className={cn("cursor-pointer select-none", !categoriasAtivas.has(categoria) && "hover:bg-muted")}
-              onClick={() => toggleCategoria(categoria)}
-            >
-              {categoria}
-            </Badge>
-          ))}
-          {categoriasAtivas.size > 0 && (
-            <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => setCategoriasAtivas(new Set())}>
-              Limpar
-            </Button>
-          )}
+          <span className="text-muted-foreground text-xs font-medium">Prioridade:</span>
+          {Object.entries(PRIORIDADE_FILTRO_LABEL).map(([valor, label]) => {
+            const ativa = prioridadesAtivas.has(valor);
+            return (
+              <button
+                key={valor}
+                type="button"
+                onClick={() => togglePrioridade(valor)}
+                className={cn(
+                  "rounded-full transition-opacity",
+                  prioridadesAtivas.size > 0 && !ativa && "opacity-40 hover:opacity-70",
+                )}
+              >
+                <StatusBadge tone={PRIORIDADE_TONE[valor]}>{label}</StatusBadge>
+              </button>
+            );
+          })}
         </div>
-      )}
+
+        {(categoriasAtivas.size > 0 || prioridadesAtivas.size > 0) && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-6 px-2 text-xs"
+            onClick={() => {
+              setCategoriasAtivas(new Set());
+              setPrioridadesAtivas(new Set());
+            }}
+          >
+            Limpar filtros
+          </Button>
+        )}
+      </div>
 
       <KanbanBoard
         id="pcp-board"
@@ -132,6 +196,14 @@ export function PcpBoardClient({ initialData }: { initialData: QuadroPCP }) {
         cards={cards}
         onCardMove={handleCardMove}
         onCardClick={handleCardClick}
+        onEditColumn={editarColuna}
+        onAddColumn={abrirNovaColuna}
+      />
+
+      <ColunaFormDialog
+        coluna={colunaDialog.coluna}
+        open={colunaDialog.open}
+        onOpenChange={(open) => setColunaDialog((s) => ({ ...s, open }))}
       />
     </div>
   );

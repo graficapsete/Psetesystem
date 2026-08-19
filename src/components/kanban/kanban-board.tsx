@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Plus } from "lucide-react";
 import {
   DndContext,
   DragOverlay,
@@ -11,6 +12,7 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
+import { Button } from "@/components/ui/button";
 import { KanbanColumn } from "./kanban-column";
 import { KanbanCard } from "./kanban-card";
 import type { KanbanCardData, KanbanColumnData } from "./types";
@@ -27,6 +29,8 @@ export function KanbanBoard({
   cards,
   onCardMove,
   onCardClick,
+  onEditColumn,
+  onAddColumn,
 }: {
   /** ID estável do DndContext — evita mismatch de hidratação no aria-describedby gerado pelo dnd-kit. */
   id: string;
@@ -34,6 +38,9 @@ export function KanbanBoard({
   cards: KanbanCardData[];
   onCardMove: (cardId: string, toColumnId: string, toPosition: number) => void;
   onCardClick?: (card: KanbanCardData) => void;
+  /** Opcionais — quando informados, habilitam gerenciamento de colunas (editar/adicionar). */
+  onEditColumn?: (column: KanbanColumnData) => void;
+  onAddColumn?: () => void;
 }) {
   const [activeCard, setActiveCard] = useState<KanbanCardData | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
@@ -85,8 +92,20 @@ export function KanbanBoard({
             column={column}
             cards={cardsPorColuna(column.id)}
             onCardClick={onCardClick}
+            onEditColumn={onEditColumn}
           />
         ))}
+        {onAddColumn && (
+          <Button
+            type="button"
+            variant="outline"
+            className="h-10 w-40 shrink-0 self-start border-dashed"
+            onClick={onAddColumn}
+          >
+            <Plus className="size-3.5" />
+            Nova coluna
+          </Button>
+        )}
       </div>
       <DragOverlay>{activeCard && <KanbanCard card={activeCard} />}</DragOverlay>
     </DndContext>
