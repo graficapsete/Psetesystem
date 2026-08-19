@@ -22,6 +22,20 @@ export const orcamentoComissionadoSchema = z
   });
 export type OrcamentoComissionadoInput = z.infer<typeof orcamentoComissionadoSchema>;
 
+export const orcamentoCustoAdicionalSchema = z
+  .object({
+    tipo: z.enum(["DIVERSO", "HORA_HOMEM"]),
+    descricao: z.string().min(1, "Descrição obrigatória"),
+    horas: z.coerce.number().min(0).optional(),
+    valorHoraCentavos: z.coerce.number().int().min(0).optional(),
+    valorCentavos: z.coerce.number().int().min(0),
+  })
+  .refine((d) => d.tipo !== "HORA_HOMEM" || (d.horas != null && d.valorHoraCentavos != null), {
+    message: "Informe horas e valor da hora",
+    path: ["horas"],
+  });
+export type OrcamentoCustoAdicionalInput = z.infer<typeof orcamentoCustoAdicionalSchema>;
+
 export const orcamentoSchema = z
   .object({
     clienteId: z.string().min(1, "Selecione um cliente"),
@@ -30,6 +44,8 @@ export const orcamentoSchema = z
     enderecoEntregaId: z.string().optional().or(z.literal("")),
     validadeDias: z.coerce.number().int().min(1),
     observacoes: z.string().optional().or(z.literal("")),
+    observacoesProducao: z.string().optional().or(z.literal("")),
+    observacoesFinanceiro: z.string().optional().or(z.literal("")),
     trabalho: z.string().optional().or(z.literal("")),
     logistica: z.string().optional().or(z.literal("")),
     campanha: z.string().optional().or(z.literal("")),
@@ -43,6 +59,7 @@ export const orcamentoSchema = z
     descontoCentavos: z.coerce.number().int().min(0),
     itens: z.array(orcamentoItemSchema).min(1, "Adicione ao menos um item"),
     comissionados: z.array(orcamentoComissionadoSchema),
+    custosAdicionais: z.array(orcamentoCustoAdicionalSchema),
   })
   .refine((d) => d.margemLucro + d.impostoPercentual + d.comissaoPercentual < 1, {
     message: "A soma de margem + imposto + comissão deve ser menor que 100%",

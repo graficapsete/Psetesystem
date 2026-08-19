@@ -260,6 +260,7 @@ async function main() {
     overheadPercentual: 0.1,
     descontoCentavos: 0,
     comissionados: [],
+    custosAdicionais: [],
   };
 
   const orc1 = await createOrcamento(empresaId, {

@@ -92,7 +92,9 @@ export function OrcamentoDetalheClient({ orcamento: inicial }: { orcamento: Orca
     }),
   }));
 
-  const custoTotalOrcamento = orcamento.itens.reduce((soma, i) => soma + i.custoTotalCentavos, 0);
+  const custoDosItensCentavos = orcamento.itens.reduce((soma, i) => soma + i.custoTotalCentavos, 0);
+  const custosAdicionaisTotalCentavos = orcamento.custosAdicionais.reduce((soma, c) => soma + c.valorCentavos, 0);
+  const custoTotalOrcamento = custoDosItensCentavos + custosAdicionaisTotalCentavos;
   // Comissão e imposto "reais" incidem sobre o que foi de fato faturado
   // (totalCentavos, já líquido do desconto concedido) — não sobre o subtotal teórico
   // usado para calcular o preço de cada item.
@@ -390,7 +392,7 @@ export function OrcamentoDetalheClient({ orcamento: inicial }: { orcamento: Orca
 
           <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-4">
             <div className="flex justify-between sm:block">
-              <span className="text-muted-foreground">Custo total</span>
+              <span className="text-muted-foreground">Custo total (itens + adicionais)</span>
               <span className="sm:block sm:font-medium">{formatCentavos(custoTotalOrcamento)}</span>
             </div>
             <div className="flex justify-between sm:block">
@@ -441,13 +443,57 @@ export function OrcamentoDetalheClient({ orcamento: inicial }: { orcamento: Orca
         </CardContent>
       </Card>
 
-      {orcamento.observacoes && (
+      {orcamento.custosAdicionais.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Custos diversos e hora homem</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-2">
+            {orcamento.custosAdicionais.map((c) => (
+              <div key={c.id} className="flex items-center justify-between text-sm">
+                <span>
+                  {c.descricao}{" "}
+                  {c.tipo === "HORA_HOMEM" && c.horas != null && c.valorHoraCentavos != null && (
+                    <span className="text-muted-foreground">
+                      ({c.horas}h × {formatCentavos(c.valorHoraCentavos)})
+                    </span>
+                  )}
+                </span>
+                <span className="font-medium">{formatCentavos(c.valorCentavos)}</span>
+              </div>
+            ))}
+            <div className="flex justify-between border-t pt-2 text-sm font-medium">
+              <span>Total</span>
+              <span>{formatCentavos(custosAdicionaisTotalCentavos)}</span>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {(orcamento.observacoes || orcamento.observacoesProducao || orcamento.observacoesFinanceiro) && (
         <Card>
           <CardHeader>
             <CardTitle>Observações</CardTitle>
           </CardHeader>
-          <CardContent>
-            <p className="text-sm">{orcamento.observacoes}</p>
+          <CardContent className="grid gap-4 sm:grid-cols-3">
+            {orcamento.observacoes && (
+              <div>
+                <div className="text-muted-foreground mb-1 text-xs font-medium">Para o cliente</div>
+                <p className="text-sm">{orcamento.observacoes}</p>
+              </div>
+            )}
+            {orcamento.observacoesProducao && (
+              <div>
+                <div className="text-muted-foreground mb-1 text-xs font-medium">Para a produção</div>
+                <p className="text-sm">{orcamento.observacoesProducao}</p>
+              </div>
+            )}
+            {orcamento.observacoesFinanceiro && (
+              <div>
+                <div className="text-muted-foreground mb-1 text-xs font-medium">Para o financeiro</div>
+                <p className="text-sm">{orcamento.observacoesFinanceiro}</p>
+              </div>
+            )}
           </CardContent>
         </Card>
       )}

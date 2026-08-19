@@ -78,6 +78,8 @@ export function NovoOrcamentoClient({
       enderecoEntregaId: "",
       validadeDias: 15,
       observacoes: "",
+      observacoesProducao: "",
+      observacoesFinanceiro: "",
       trabalho: "",
       logistica: "",
       campanha: "",
@@ -91,6 +93,7 @@ export function NovoOrcamentoClient({
       descontoCentavos: 0,
       itens: [],
       comissionados: [],
+      custosAdicionais: [],
     },
   });
 
@@ -100,6 +103,11 @@ export function NovoOrcamentoClient({
     append: appendComissionado,
     remove: removeComissionado,
   } = useFieldArray({ control: form.control, name: "comissionados" });
+  const {
+    fields: fieldsCustosAdicionais,
+    append: appendCustoAdicional,
+    remove: removeCustoAdicional,
+  } = useFieldArray({ control: form.control, name: "custosAdicionais" });
 
   const clienteIdSelecionado = useWatch({ control: form.control, name: "clienteId" });
   const clienteSelecionado = clientes.find((c) => c.id === clienteIdSelecionado);
@@ -154,7 +162,14 @@ export function NovoOrcamentoClient({
   const subtotalCentavos = resultadosItens.reduce((soma, r) => soma + (r?.precoTotalCentavos ?? 0), 0);
   const totalCentavos = Math.max(0, subtotalCentavos - (descontoCentavos || 0));
 
-  const custoTotalOrcamento = resultadosItens.reduce((soma, r) => soma + (r?.custoTotalCentavos ?? 0), 0);
+  const custosAdicionaisValores = useWatch({ control: form.control, name: "custosAdicionais" }) ?? [];
+  const custosAdicionaisTotalCentavos = custosAdicionaisValores.reduce((soma, c) => {
+    if (c.tipo === "HORA_HOMEM") return soma + Math.round((c.horas || 0) * (c.valorHoraCentavos || 0));
+    return soma + (c.valorCentavos || 0);
+  }, 0);
+
+  const custoDosItensCentavos = resultadosItens.reduce((soma, r) => soma + (r?.custoTotalCentavos ?? 0), 0);
+  const custoTotalOrcamento = custoDosItensCentavos + custosAdicionaisTotalCentavos;
   // Comissão e imposto "reais" incidem sobre o que efetivamente será faturado
   // (totalCentavos, já líquido do desconto) — não sobre o subtotal teórico.
   const comissaoRealCentavos = Math.round(totalCentavos * (comissaoPercentual || 0));
@@ -345,19 +360,47 @@ export function NovoOrcamentoClient({
                 </div>
               )}
 
-              <FormField
-                control={form.control}
-                name="observacoes"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Observações</FormLabel>
-                    <FormControl>
-                      <Textarea rows={2} {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+              <div className="grid grid-cols-3 gap-4">
+                <FormField
+                  control={form.control}
+                  name="observacoes"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Observações para o cliente</FormLabel>
+                      <FormControl>
+                        <Textarea rows={3} {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="observacoesProducao"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Observações para a produção</FormLabel>
+                      <FormControl>
+                        <Textarea rows={3} {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="observacoesFinanceiro"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Observações para o financeiro</FormLabel>
+                      <FormControl>
+                        <Textarea rows={3} {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
             </CardContent>
           </Card>
 
@@ -607,6 +650,136 @@ export function NovoOrcamentoClient({
 
           <Card>
             <CardHeader className="flex-row items-center justify-between">
+              <CardTitle>Custos diversos e hora homem</CardTitle>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    appendCustoAdicional({
+                      tipo: "DIVERSO",
+                      descricao: "",
+                      valorCentavos: 0,
+                      horas: undefined,
+                      valorHoraCentavos: undefined,
+                    })
+                  }
+                >
+                  <Plus className="size-3.5" />
+                  Custo diverso
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    appendCustoAdicional({
+                      tipo: "HORA_HOMEM",
+                      descricao: "",
+                      valorCentavos: 0,
+                      horas: 1,
+                      valorHoraCentavos: 0,
+                    })
+                  }
+                >
+                  <Plus className="size-3.5" />
+                  Hora homem
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="grid gap-3">
+              {fieldsCustosAdicionais.length === 0 && (
+                <p className="text-muted-foreground text-sm">Nenhum custo adicional cadastrado.</p>
+              )}
+              {fieldsCustosAdicionais.map((fieldItem, index) => {
+                const tipo = form.watch(`custosAdicionais.${index}.tipo`);
+                const horas = form.watch(`custosAdicionais.${index}.horas`);
+                const valorHora = form.watch(`custosAdicionais.${index}.valorHoraCentavos`);
+                return (
+                  <div key={fieldItem.id} className="flex items-end gap-2 rounded-md border p-3">
+                    <FormField
+                      control={form.control}
+                      name={`custosAdicionais.${index}.descricao`}
+                      render={({ field }) => (
+                        <FormItem className="flex-1">
+                          <FormLabel className="text-xs">
+                            {tipo === "HORA_HOMEM" ? "Descrição (hora homem)" : "Descrição (custo diverso)"}
+                          </FormLabel>
+                          <FormControl>
+                            <Input placeholder="Ex.: Frete especial, instalação extra..." {...field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    {tipo === "HORA_HOMEM" ? (
+                      <>
+                        <FormField
+                          control={form.control}
+                          name={`custosAdicionais.${index}.horas`}
+                          render={({ field }) => (
+                            <FormItem className="w-24">
+                              <FormLabel className="text-xs">Horas</FormLabel>
+                              <FormControl>
+                                <Input type="number" min="0" step="0.5" {...field} value={field.value ?? ""} />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        <FormField
+                          control={form.control}
+                          name={`custosAdicionais.${index}.valorHoraCentavos`}
+                          render={({ field }) => (
+                            <FormItem className="w-32">
+                              <FormLabel className="text-xs">Valor/hora</FormLabel>
+                              <FormControl>
+                                <CurrencyInput value={field.value ?? 0} onChange={field.onChange} />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        <div className="w-28 pb-2 text-sm">
+                          <div className="text-muted-foreground text-xs">Total</div>
+                          <div className="font-medium">
+                            {formatCentavos(Math.round((horas || 0) * (valorHora || 0)))}
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      <FormField
+                        control={form.control}
+                        name={`custosAdicionais.${index}.valorCentavos`}
+                        render={({ field }) => (
+                          <FormItem className="w-32">
+                            <FormLabel className="text-xs">Valor</FormLabel>
+                            <FormControl>
+                              <CurrencyInput value={field.value} onChange={field.onChange} />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    )}
+                    <Button type="button" variant="ghost" size="icon" onClick={() => removeCustoAdicional(index)}>
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </div>
+                );
+              })}
+              {fieldsCustosAdicionais.length > 0 && (
+                <div className="flex justify-between border-t pt-2 text-sm">
+                  <span className="text-muted-foreground">Total de custos adicionais</span>
+                  <span className="font-medium">{formatCentavos(custosAdicionaisTotalCentavos)}</span>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex-row items-center justify-between">
               <CardTitle>Itens</CardTitle>
               <Button
                 type="button"
@@ -838,9 +1011,15 @@ export function NovoOrcamentoClient({
               </div>
               <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Custo total</span>
+                  <span className="text-muted-foreground">Custo total (itens + adicionais)</span>
                   <span>{formatCentavos(custoTotalOrcamento)}</span>
                 </div>
+                {custosAdicionaisTotalCentavos > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">— dos quais custos adicionais</span>
+                    <span>{formatCentavos(custosAdicionaisTotalCentavos)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Comissão</span>
                   <span>{formatCentavos(comissaoRealCentavos)}</span>

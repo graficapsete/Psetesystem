@@ -25,6 +25,7 @@ export function getOrcamento(empresaId: string, id: string) {
       enderecoEntrega: true,
       itens: { include: { produtoTemplate: { select: { nome: true, unidadeBase: true } } } },
       comissionados: { include: { funcionario: { select: { id: true, nome: true } } } },
+      custosAdicionais: { orderBy: { criadoEm: "asc" } },
       ordemProducao: { select: { id: true, numero: true } },
       _count: { select: { visualizacoes: true } },
       visualizacoes: { orderBy: { visualizadoEm: "desc" }, take: 1, select: { visualizadoEm: true } },
@@ -145,6 +146,17 @@ export async function createOrcamento(empresaId: string, data: OrcamentoInput) {
     }),
   );
 
+  // Para HORA_HOMEM o valor total nunca vem do cliente — é sempre recalculado
+  // aqui a partir de horas × valor da hora, para não confiar em um total
+  // divergente enviado pelo formulário.
+  const custosAdicionaisCriar = (data.custosAdicionais ?? []).map((c) => ({
+    tipo: c.tipo,
+    descricao: c.descricao,
+    horas: c.tipo === "HORA_HOMEM" ? (c.horas ?? 0) : null,
+    valorHoraCentavos: c.tipo === "HORA_HOMEM" ? (c.valorHoraCentavos ?? 0) : null,
+    valorCentavos: c.tipo === "HORA_HOMEM" ? Math.round((c.horas ?? 0) * (c.valorHoraCentavos ?? 0)) : c.valorCentavos,
+  }));
+
   return prisma.orcamento.create({
     data: {
       empresaId,
@@ -155,6 +167,8 @@ export async function createOrcamento(empresaId: string, data: OrcamentoInput) {
       numero,
       validadeDias: data.validadeDias,
       observacoes: data.observacoes || null,
+      observacoesProducao: data.observacoesProducao || null,
+      observacoesFinanceiro: data.observacoesFinanceiro || null,
       trabalho: data.trabalho || null,
       logistica: data.logistica || null,
       campanha: data.campanha || null,
@@ -170,8 +184,9 @@ export async function createOrcamento(empresaId: string, data: OrcamentoInput) {
       totalCentavos,
       itens: { create: itensCalculados },
       comissionados: { create: comissionadosCriar },
+      custosAdicionais: { create: custosAdicionaisCriar },
     },
-    include: { itens: true, comissionados: true },
+    include: { itens: true, comissionados: true, custosAdicionais: true },
   });
 }
 

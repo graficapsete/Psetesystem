@@ -38,8 +38,19 @@ export interface OrcamentoComissionadoDetalhe {
   funcionario: { id: string; nome: string } | null;
 }
 
+export interface OrcamentoCustoAdicionalDetalhe {
+  id: string;
+  tipo: string;
+  descricao: string;
+  horas: number | null;
+  valorHoraCentavos: number | null;
+  valorCentavos: number;
+}
+
 export interface OrcamentoDetalhe extends OrcamentoListItem {
   observacoes: string | null;
+  observacoesProducao: string | null;
+  observacoesFinanceiro: string | null;
   validadeDias: number;
   trabalho: string | null;
   logistica: string | null;
@@ -66,6 +77,7 @@ export interface OrcamentoDetalhe extends OrcamentoListItem {
   } | null;
   itens: OrcamentoItemDetalhe[];
   comissionados: OrcamentoComissionadoDetalhe[];
+  custosAdicionais: OrcamentoCustoAdicionalDetalhe[];
   ordemProducao: { id: string; numero: number } | null;
   linkPublicoToken: string | null;
   _count: { visualizacoes: number };

@@ -378,7 +378,9 @@ model Orcamento {
   orcamentoOrigemId  String?
   status             StatusOrcamento @default(RASCUNHO)
   validadeDias       Int             @default(15)
-  observacoes        String?
+  observacoes        String? // observações para o cliente (exibidas no link público / PDF)
+  observacoesProducao   String?
+  observacoesFinanceiro String?
   trabalho           String?
   logistica          String? // "Instalado" | "Retirada" | "Entrega" | outro texto livre
   campanha           String?
@@ -405,6 +407,7 @@ model Orcamento {
   enderecoEntrega ClienteEndereco?        @relation(fields: [enderecoEntregaId], references: [id])
   itens           OrcamentoItem[]
   comissionados   OrcamentoComissionado[]
+  custosAdicionais OrcamentoCustoAdicional[]
   ordemProducao   OrdemProducao?
   contasReceber   ContaReceber[]
   visualizacoes   OrcamentoVisualizacao[]
@@ -428,6 +431,21 @@ model OrcamentoComissionado {
 
   orcamento   Orcamento    @relation(fields: [orcamentoId], references: [id], onDelete: Cascade)
   funcionario Funcionario? @relation(fields: [funcionarioId], references: [id])
+
+  @@index([orcamentoId])
+}
+
+model OrcamentoCustoAdicional {
+  id                String   @id @default(cuid())
+  orcamentoId       String
+  tipo              String // "DIVERSO" | "HORA_HOMEM"
+  descricao         String
+  horas             Float? // só para HORA_HOMEM
+  valorHoraCentavos Int? // só para HORA_HOMEM
+  valorCentavos     Int // valor total (para HORA_HOMEM = horas * valorHoraCentavos)
+  criadoEm          DateTime @default(now())
+
+  orcamento Orcamento @relation(fields: [orcamentoId], references: [id], onDelete: Cascade)
 
   @@index([orcamentoId])
 }
