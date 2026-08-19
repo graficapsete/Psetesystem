@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { getSessionContext } from "@/lib/auth/session";
-import { getOrdemProducao } from "@/server/services/pcp.service";
+import { getOrdemProducao, materiaisBobinaDoOrcamento } from "@/server/services/pcp.service";
 import { listFuncionariosParaAtribuicao } from "@/server/services/funcionarios.service";
 import { OrdemProducaoDetalheClient } from "@/components/pcp/ordem-producao-detalhe-client";
 
@@ -15,6 +15,8 @@ export default async function OrdemProducaoPage({ params }: { params: Promise<{ 
     listFuncionariosParaAtribuicao(session.empresaId),
   ]);
   if (!ordem) notFound();
+
+  const materiaisBobina = materiaisBobinaDoOrcamento(ordem.orcamento.itens);
 
   return (
     <OrdemProducaoDetalheClient
@@ -37,6 +39,7 @@ export default async function OrdemProducaoPage({ params }: { params: Promise<{ 
             quantidade: i.quantidade,
           })),
         },
+        materiaisBobina,
         etapas: ordem.etapas.map((e) => ({
           id: e.id,
           descricao: e.descricao,

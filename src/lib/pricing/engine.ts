@@ -107,6 +107,39 @@ export function calcularAreaM2(largura: number, altura: number, quantidade: numb
 }
 
 /**
+ * Calcula um item de "venda direta" (avulso, sem ProdutoTemplate) — usado para
+ * revenda de terceiros ou serviços pontuais fora do motor de composição.
+ * Custo e preço são informados manualmente (por unidade); não recebe rateio de
+ * overhead, já que não passa pela produção interna. Mesma forma de retorno de
+ * calcularItem para poder ser exibido pelos mesmos componentes de UI.
+ */
+export function calcularItemVendaDireta(
+  custoUnitarioCentavos: number,
+  precoUnitarioCentavos: number,
+  quantidade: number,
+  config: { margemLucro: number; impostoPercentual: number },
+): ResultadoCalculoItem {
+  const custoTotalCentavos = Math.round(custoUnitarioCentavos * quantidade);
+  const precoTotalCentavos = Math.round(precoUnitarioCentavos * quantidade);
+  const lucroCentavos = Math.round(precoTotalCentavos * config.margemLucro);
+  const impostoCentavos = Math.round(precoTotalCentavos * config.impostoPercentual);
+  const comissaoCentavos = precoTotalCentavos - custoTotalCentavos - lucroCentavos - impostoCentavos;
+
+  return {
+    custoMateriaisCentavos: custoTotalCentavos,
+    custoMaoDeObraCentavos: 0,
+    custoMaquinaCentavos: 0,
+    custoDiretoCentavos: custoTotalCentavos,
+    overheadCentavos: 0,
+    custoTotalCentavos,
+    precoTotalCentavos,
+    lucroCentavos,
+    impostoCentavos,
+    comissaoCentavos,
+  };
+}
+
+/**
  * Reabre o detalhamento (overhead/lucro/imposto/comissão) de um OrcamentoItem
  * já persistido, a partir dos totais gravados + das taxas gravadas no
  * orçamento — sem precisar reconsultar a composição do template. Usado nas

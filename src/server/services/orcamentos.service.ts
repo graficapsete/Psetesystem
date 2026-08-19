@@ -1,6 +1,6 @@
 import { randomBytes } from "crypto";
 import { prisma } from "@/lib/prisma";
-import { calcularItem, calcularAreaM2, validarTaxas } from "@/lib/pricing/engine";
+import { calcularItem, calcularItemVendaDireta, calcularAreaM2, validarTaxas } from "@/lib/pricing/engine";
 import type { OrcamentoInput } from "@/lib/validators/orcamento.schema";
 import type { UnidadeReferenciaServico } from "@/lib/pricing/types";
 
@@ -60,6 +60,31 @@ export async function createOrcamento(empresaId: string, data: OrcamentoInput) {
 
   const itensCalculados = await Promise.all(
     data.itens.map(async (item) => {
+      if (!item.produtoTemplateId) {
+        // Item de "venda direta" (avulso, sem template) — custo/preço vêm do
+        // vendedor, não do motor de composição, e não recebem overhead.
+        const resultado = calcularItemVendaDireta(
+          item.custoManualCentavos ?? 0,
+          item.precoManualCentavos!,
+          item.quantidade,
+          config,
+        );
+        return {
+          produtoTemplateId: null,
+          descricao: item.descricao,
+          quantidade: item.quantidade,
+          largura: null,
+          altura: null,
+          areaM2: null,
+          custoMateriaisCentavos: resultado.custoMateriaisCentavos,
+          custoMaoDeObraCentavos: resultado.custoMaoDeObraCentavos,
+          custoMaquinaCentavos: resultado.custoMaquinaCentavos,
+          custoTotalCentavos: resultado.custoTotalCentavos,
+          precoUnitarioCentavos: item.precoManualCentavos!,
+          precoTotalCentavos: resultado.precoTotalCentavos,
+        };
+      }
+
       const template = await prisma.produtoTemplate.findFirst({
         where: { id: item.produtoTemplateId, empresaId },
         include: {

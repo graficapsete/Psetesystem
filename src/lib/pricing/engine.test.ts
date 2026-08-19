@@ -4,6 +4,7 @@ import {
   calcularCustoHoraMaquina,
   validarTaxas,
   calcularAreaM2,
+  calcularItemVendaDireta,
   decomporItemPersistido,
   categorizarCustos,
   calcularContribuicaoCustoFixo,
@@ -20,6 +21,31 @@ const configPadrao = {
 describe("calcularAreaM2", () => {
   it("multiplica largura x altura x quantidade", () => {
     expect(calcularAreaM2(2, 1.5, 3)).toBe(9);
+  });
+});
+
+describe("calcularItemVendaDireta", () => {
+  it("multiplica custo e preço unitário pela quantidade, sem overhead", () => {
+    const resultado = calcularItemVendaDireta(1000, 2000, 3, { margemLucro: 0.3, impostoPercentual: 0.08 });
+    expect(resultado.custoTotalCentavos).toBe(3000);
+    expect(resultado.precoTotalCentavos).toBe(6000);
+    expect(resultado.overheadCentavos).toBe(0);
+    expect(resultado.custoMaoDeObraCentavos).toBe(0);
+    expect(resultado.custoMaquinaCentavos).toBe(0);
+    expect(resultado.custoMateriaisCentavos).toBe(3000);
+  });
+
+  it("fecha lucro + imposto + comissão + custo no preço total", () => {
+    const resultado = calcularItemVendaDireta(1500, 2500, 2, { margemLucro: 0.3, impostoPercentual: 0.08 });
+    const soma =
+      resultado.custoTotalCentavos + resultado.lucroCentavos + resultado.impostoCentavos + resultado.comissaoCentavos;
+    expect(soma).toBe(resultado.precoTotalCentavos);
+  });
+
+  it("aceita custo zero (repasse sem markup de custo)", () => {
+    const resultado = calcularItemVendaDireta(0, 1000, 1, { margemLucro: 0.3, impostoPercentual: 0.08 });
+    expect(resultado.custoTotalCentavos).toBe(0);
+    expect(resultado.precoTotalCentavos).toBe(1000);
   });
 });
 

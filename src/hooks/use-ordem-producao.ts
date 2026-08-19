@@ -46,6 +46,7 @@ export interface OrdemProducaoDetalhe {
   etapas: EtapaItem[];
   responsaveis: { funcionario: { id: string; nome: string } }[];
   arquivos: ArquivoArteItem[];
+  materiaisBobina: { id: string; nome: string }[];
 }
 
 async function fetchJson<T>(input: RequestInfo, init?: RequestInit): Promise<T> {

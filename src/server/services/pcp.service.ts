@@ -1,5 +1,29 @@
 import { prisma } from "@/lib/prisma";
 
+/**
+ * Materiais com largura de bobina cadastrada usados pelos itens de um orçamento —
+ * usado para pré-selecionar o material ao linkar o botão "Otimizar mídias" (na OS)
+ * com o módulo de Bobinas. Reusado pela rota GET e pela page.tsx server component
+ * para não duplicar a lógica de dedupe entre os dois.
+ */
+export function materiaisBobinaDoOrcamento(
+  itens: {
+    produtoTemplate: {
+      composicaoInsumos: { insumo: { id: string; nome: string; larguraBobinaMetros: number | null } }[];
+    } | null;
+  }[],
+): { id: string; nome: string }[] {
+  return Array.from(
+    new Map(
+      itens
+        .flatMap((i) => i.produtoTemplate?.composicaoInsumos ?? [])
+        .map((ci) => ci.insumo)
+        .filter((insumo) => insumo.larguraBobinaMetros != null)
+        .map((insumo) => [insumo.id, { id: insumo.id, nome: insumo.nome }] as const),
+    ).values(),
+  );
+}
+
 export async function getQuadroPCP(empresaId: string) {
   const board = await prisma.kanbanBoard.findFirst({
     where: { empresaId, tipo: "PCP" },
@@ -53,7 +77,17 @@ export function getOrdemProducao(empresaId: string, id: string) {
       orcamento: {
         include: {
           cliente: { select: { nome: true, telefone: true } },
-          itens: true,
+          itens: {
+            include: {
+              produtoTemplate: {
+                include: {
+                  composicaoInsumos: {
+                    include: { insumo: { select: { id: true, nome: true, larguraBobinaMetros: true } } },
+                  },
+                },
+              },
+            },
+          },
         },
       },
       etapas: {

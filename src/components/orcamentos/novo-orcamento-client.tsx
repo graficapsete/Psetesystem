@@ -18,6 +18,7 @@ import { useCreateOrcamento } from "@/hooks/use-orcamentos";
 import { CurrencyInput, PercentInput } from "@/components/precificacao/currency-input";
 import {
   calcularItem,
+  calcularItemVendaDireta,
   calcularAreaM2,
   taxaTotalPercentual,
   categorizarCustos,
@@ -147,6 +148,14 @@ export function NovoOrcamentoClient({
 
   const resultadosItens = useMemo(() => {
     return valoresItens.map((item) => {
+      if (item.precoManualCentavos != null) {
+        if (!item.quantidade) return null;
+        return calcularItemVendaDireta(item.custoManualCentavos ?? 0, item.precoManualCentavos, item.quantidade, {
+          margemLucro: config.margemLucro,
+          impostoPercentual: config.impostoPercentual,
+        });
+      }
+
       const template = templates.find((t) => t.id === item.produtoTemplateId);
       if (!template || !item.quantidade) return null;
 
@@ -840,17 +849,46 @@ export function NovoOrcamentoClient({
           <Card>
             <CardHeader className="flex-row items-center justify-between">
               <CardTitle>Itens</CardTitle>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  append({ produtoTemplateId: "", descricao: "", quantidade: 1, largura: undefined, altura: undefined })
-                }
-              >
-                <Plus className="size-3.5" />
-                Adicionar item
-              </Button>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    append({
+                      produtoTemplateId: "",
+                      descricao: "",
+                      quantidade: 1,
+                      largura: undefined,
+                      altura: undefined,
+                      custoManualCentavos: undefined,
+                      precoManualCentavos: undefined,
+                    })
+                  }
+                >
+                  <Plus className="size-3.5" />
+                  Adicionar item
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    append({
+                      produtoTemplateId: "",
+                      descricao: "",
+                      quantidade: 1,
+                      largura: undefined,
+                      altura: undefined,
+                      custoManualCentavos: 0,
+                      precoManualCentavos: 0,
+                    })
+                  }
+                >
+                  <Plus className="size-3.5" />
+                  Venda direta
+                </Button>
+              </div>
             </CardHeader>
             <CardContent className="grid gap-4">
               {fields.length === 0 && (
@@ -860,51 +898,72 @@ export function NovoOrcamentoClient({
                 const templateId = form.watch(`itens.${index}.produtoTemplateId`);
                 const template = templates.find((t) => t.id === templateId);
                 const resultado = resultadosItens[index];
+                const precoManual = form.watch(`itens.${index}.precoManualCentavos`);
+                const isVendaDireta = precoManual != null;
 
                 return (
                   <div key={fieldItem.id} className="grid gap-3 rounded-md border p-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <FormField
-                        control={form.control}
-                        name={`itens.${index}.produtoTemplateId`}
-                        render={({ field }) => (
-                          <FormItem className="flex-1">
-                            <FormLabel>Produto</FormLabel>
-                            <Select
-                              onValueChange={(v) => {
-                                field.onChange(v);
-                                const t = templates.find((tp) => tp.id === v);
-                                if (t) form.setValue(`itens.${index}.descricao`, t.nome);
-                              }}
-                              value={field.value}
-                            >
-                              <FormControl>
-                                <SelectTrigger className="w-full">
-                                  <SelectValue placeholder="Selecione um produto" />
-                                </SelectTrigger>
-                              </FormControl>
-                              <SelectContent>
-                                {templates.map((t) => (
-                                  <SelectItem key={t.id} value={t.id}>
-                                    {t.nome}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="mt-6"
-                        onClick={() => remove(index)}
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
-                    </div>
+                    {isVendaDireta ? (
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex-1">
+                          <div className="text-muted-foreground text-xs font-medium">Venda direta (avulso)</div>
+                          <p className="text-muted-foreground text-xs">
+                            Item sem template — custo e preço informados manualmente, sem rateio de overhead.
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => remove(index)}
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="flex items-start justify-between gap-2">
+                        <FormField
+                          control={form.control}
+                          name={`itens.${index}.produtoTemplateId`}
+                          render={({ field }) => (
+                            <FormItem className="flex-1">
+                              <FormLabel>Produto</FormLabel>
+                              <Select
+                                onValueChange={(v) => {
+                                  field.onChange(v);
+                                  const t = templates.find((tp) => tp.id === v);
+                                  if (t) form.setValue(`itens.${index}.descricao`, t.nome);
+                                }}
+                                value={field.value}
+                              >
+                                <FormControl>
+                                  <SelectTrigger className="w-full">
+                                    <SelectValue placeholder="Selecione um produto" />
+                                  </SelectTrigger>
+                                </FormControl>
+                                <SelectContent>
+                                  {templates.map((t) => (
+                                    <SelectItem key={t.id} value={t.id}>
+                                      {t.nome}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="mt-6"
+                          onClick={() => remove(index)}
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
+                      </div>
+                    )}
 
                     <FormField
                       control={form.control}
@@ -920,67 +979,111 @@ export function NovoOrcamentoClient({
                       )}
                     />
 
-                    <div className="grid grid-cols-3 gap-3">
-                      <FormField
-                        control={form.control}
-                        name={`itens.${index}.quantidade`}
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>Quantidade (peças)</FormLabel>
-                            <FormControl>
-                              <Input type="number" min="0" step="0.01" {...field} />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
+                    {isVendaDireta ? (
+                      <div className="grid grid-cols-3 gap-3">
+                        <FormField
+                          control={form.control}
+                          name={`itens.${index}.quantidade`}
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Quantidade</FormLabel>
+                              <FormControl>
+                                <Input type="number" min="0" step="0.01" {...field} />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        <FormField
+                          control={form.control}
+                          name={`itens.${index}.custoManualCentavos`}
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Custo unitário</FormLabel>
+                              <FormControl>
+                                <CurrencyInput value={field.value ?? 0} onChange={field.onChange} />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        <FormField
+                          control={form.control}
+                          name={`itens.${index}.precoManualCentavos`}
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Preço unitário de venda</FormLabel>
+                              <FormControl>
+                                <CurrencyInput value={field.value ?? 0} onChange={field.onChange} />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-3 gap-3">
+                        <FormField
+                          control={form.control}
+                          name={`itens.${index}.quantidade`}
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Quantidade (peças)</FormLabel>
+                              <FormControl>
+                                <Input type="number" min="0" step="0.01" {...field} />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        {template?.unidadeBase === "M2" && (
+                          <>
+                            <FormField
+                              control={form.control}
+                              name={`itens.${index}.largura`}
+                              render={({ field }) => (
+                                <FormItem>
+                                  <FormLabel>Largura (m)</FormLabel>
+                                  <FormControl>
+                                    <Input
+                                      type="number"
+                                      min="0"
+                                      step="0.01"
+                                      value={field.value ?? ""}
+                                      onChange={(e) =>
+                                        field.onChange(e.target.value === "" ? undefined : e.target.value)
+                                      }
+                                    />
+                                  </FormControl>
+                                  <FormMessage />
+                                </FormItem>
+                              )}
+                            />
+                            <FormField
+                              control={form.control}
+                              name={`itens.${index}.altura`}
+                              render={({ field }) => (
+                                <FormItem>
+                                  <FormLabel>Altura (m)</FormLabel>
+                                  <FormControl>
+                                    <Input
+                                      type="number"
+                                      min="0"
+                                      step="0.01"
+                                      value={field.value ?? ""}
+                                      onChange={(e) =>
+                                        field.onChange(e.target.value === "" ? undefined : e.target.value)
+                                      }
+                                    />
+                                  </FormControl>
+                                  <FormMessage />
+                                </FormItem>
+                              )}
+                            />
+                          </>
                         )}
-                      />
-                      {template?.unidadeBase === "M2" && (
-                        <>
-                          <FormField
-                            control={form.control}
-                            name={`itens.${index}.largura`}
-                            render={({ field }) => (
-                              <FormItem>
-                                <FormLabel>Largura (m)</FormLabel>
-                                <FormControl>
-                                  <Input
-                                    type="number"
-                                    min="0"
-                                    step="0.01"
-                                    value={field.value ?? ""}
-                                    onChange={(e) =>
-                                      field.onChange(e.target.value === "" ? undefined : e.target.value)
-                                    }
-                                  />
-                                </FormControl>
-                                <FormMessage />
-                              </FormItem>
-                            )}
-                          />
-                          <FormField
-                            control={form.control}
-                            name={`itens.${index}.altura`}
-                            render={({ field }) => (
-                              <FormItem>
-                                <FormLabel>Altura (m)</FormLabel>
-                                <FormControl>
-                                  <Input
-                                    type="number"
-                                    min="0"
-                                    step="0.01"
-                                    value={field.value ?? ""}
-                                    onChange={(e) =>
-                                      field.onChange(e.target.value === "" ? undefined : e.target.value)
-                                    }
-                                  />
-                                </FormControl>
-                                <FormMessage />
-                              </FormItem>
-                            )}
-                          />
-                        </>
-                      )}
-                    </div>
+                      </div>
+                    )}
 
                     {resultado && (
                       <div className="bg-muted/40 grid gap-2 rounded-md px-3 py-2 text-sm">

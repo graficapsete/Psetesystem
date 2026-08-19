@@ -17,6 +17,7 @@ import {
   Image as ImageIcon,
   File as FileIcon,
   X,
+  Layers,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -174,6 +175,14 @@ export function OrdemProducaoDetalheClient({
               )}
             </p>
           </div>
+          {ordem.materiaisBobina.length > 0 && (
+            <Button variant="outline" size="sm" asChild>
+              <Link href={`/pcp/bobinas?material=${ordem.materiaisBobina[0].id}`}>
+                <Layers className="size-3.5" />
+                Otimizar mídias
+              </Link>
+            </Button>
+          )}
         </div>
       </div>
 

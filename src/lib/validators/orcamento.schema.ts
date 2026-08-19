@@ -1,12 +1,20 @@
 import { z } from "zod";
 
-export const orcamentoItemSchema = z.object({
-  produtoTemplateId: z.string().min(1, "Selecione um produto"),
-  descricao: z.string().min(1, "Descrição obrigatória"),
-  quantidade: z.coerce.number().min(0.001, "Quantidade deve ser maior que zero"),
-  largura: z.coerce.number().min(0).optional(),
-  altura: z.coerce.number().min(0).optional(),
-});
+export const orcamentoItemSchema = z
+  .object({
+    produtoTemplateId: z.string().optional().or(z.literal("")),
+    descricao: z.string().min(1, "Descrição obrigatória"),
+    quantidade: z.coerce.number().min(0.001, "Quantidade deve ser maior que zero"),
+    largura: z.coerce.number().min(0).optional(),
+    altura: z.coerce.number().min(0).optional(),
+    // Item de "venda direta" (avulso, sem template): custo/preço informados manualmente.
+    custoManualCentavos: z.coerce.number().int().min(0).optional(),
+    precoManualCentavos: z.coerce.number().int().min(0).optional(),
+  })
+  .refine((d) => !!d.produtoTemplateId || d.precoManualCentavos != null, {
+    message: "Selecione um produto ou informe o preço da venda direta",
+    path: ["produtoTemplateId"],
+  });
 export type OrcamentoItemInput = z.infer<typeof orcamentoItemSchema>;
 
 export const orcamentoComissionadoSchema = z

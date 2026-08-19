@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Download, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -29,8 +30,9 @@ function corDaOrdem(ordemNumero: number): string {
 }
 
 export function BobinasClient() {
+  const searchParams = useSearchParams();
   const { data: materiais = [], isLoading: carregandoMateriais } = useMateriaisComBobina();
-  const [insumoId, setInsumoId] = useState<string | null>(null);
+  const [insumoId, setInsumoId] = useState<string | null>(searchParams.get("material"));
   const { data, isLoading: carregandoOrdens } = useOrdensPorMaterial(insumoId);
 
   const [ordensSelecionadas, setOrdensSelecionadas] = useState<Set<string>>(new Set());
