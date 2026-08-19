@@ -47,6 +47,16 @@ export interface OrcamentoCustoAdicionalDetalhe {
   valorCentavos: number;
 }
 
+export interface OrcamentoArquivoDetalhe {
+  id: string;
+  tipo: string;
+  nomeArquivo: string;
+  mimeType: string;
+  tamanhoBytes: number;
+  criadoEm: string;
+  enviadoPor: { id: string; nome: string } | null;
+}
+
 export interface OrcamentoDetalhe extends OrcamentoListItem {
   observacoes: string | null;
   observacoesProducao: string | null;
@@ -79,6 +89,7 @@ export interface OrcamentoDetalhe extends OrcamentoListItem {
   itens: OrcamentoItemDetalhe[];
   comissionados: OrcamentoComissionadoDetalhe[];
   custosAdicionais: OrcamentoCustoAdicionalDetalhe[];
+  arquivos: OrcamentoArquivoDetalhe[];
   ordemProducao: { id: string; numero: number } | null;
   linkPublicoToken: string | null;
   _count: { visualizacoes: number };
@@ -143,5 +154,30 @@ export function useConverterEmOrdemProducao(id: string) {
       qc.invalidateQueries({ queryKey: ["orcamentos"] });
       qc.invalidateQueries({ queryKey: ["orcamentos", id] });
     },
+  });
+}
+
+export function useUploadOrcamentoArquivo(orcamentoId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ file, tipo }: { file: File; tipo: "VISUALIZACAO" | "PRODUCAO" }) => {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("tipo", tipo);
+      const res = await fetch(`/api/orcamentos/${orcamentoId}/arquivos`, { method: "POST", body: formData });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error ?? "Erro inesperado");
+      return data as OrcamentoArquivoDetalhe;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["orcamentos", orcamentoId] }),
+  });
+}
+
+export function useDeletarOrcamentoArquivo(orcamentoId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (arquivoId: string) =>
+      fetchJson(`/api/orcamentos/${orcamentoId}/arquivos/${arquivoId}`, { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["orcamentos", orcamentoId] }),
   });
 }

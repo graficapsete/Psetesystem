@@ -65,9 +65,10 @@ model Usuario {
   ativo     Boolean  @default(true)
   criadoEm  DateTime @default(now())
 
-  empresas         UsuarioEmpresa[]
-  funcionario      Funcionario?
-  arquivosEnviados ArquivoArte[]
+  empresas                  UsuarioEmpresa[]
+  funcionario               Funcionario?
+  arquivosEnviados          ArquivoArte[]
+  arquivosOrcamentoEnviados OrcamentoArquivo[]
 }
 
 model UsuarioEmpresa {
@@ -410,6 +411,7 @@ model Orcamento {
   itens           OrcamentoItem[]
   comissionados   OrcamentoComissionado[]
   custosAdicionais OrcamentoCustoAdicional[]
+  arquivos        OrcamentoArquivo[]
   ordemProducao   OrdemProducao?
   contasReceber   ContaReceber[]
   visualizacoes   OrcamentoVisualizacao[]
@@ -595,6 +597,23 @@ model ArquivoArte {
   enviadoPor    Usuario?      @relation(fields: [enviadoPorId], references: [id])
 
   @@index([ordemProducaoId])
+}
+
+model OrcamentoArquivo {
+  id             String   @id @default(cuid())
+  orcamentoId    String
+  tipo           String // "VISUALIZACAO" | "PRODUCAO"
+  nomeArquivo    String
+  nomeArmazenado String
+  mimeType       String
+  tamanhoBytes   Int
+  enviadoPorId   String?
+  criadoEm       DateTime @default(now())
+
+  orcamento  Orcamento @relation(fields: [orcamentoId], references: [id], onDelete: Cascade)
+  enviadoPor Usuario?  @relation(fields: [enviadoPorId], references: [id])
+
+  @@index([orcamentoId])
 }
 
 model OrdemProducaoResponsavel {

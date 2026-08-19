@@ -3,8 +3,18 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { useState } from "react";
-import { ArrowLeft, Download, Link2, Eye } from "lucide-react";
+import { useRef, useState } from "react";
+import {
+  ArrowLeft,
+  Download,
+  Link2,
+  Eye,
+  Upload,
+  Trash2,
+  Image as ImageIcon,
+  FileText,
+  File as FileIcon,
+} from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { Button } from "@/components/ui/button";
@@ -16,11 +26,98 @@ import {
   useAtualizarStatusOrcamento,
   useConverterEmOrdemProducao,
   useOrcamento,
+  useUploadOrcamentoArquivo,
+  useDeletarOrcamentoArquivo,
   type OrcamentoDetalhe,
+  type OrcamentoArquivoDetalhe,
 } from "@/hooks/use-orcamentos";
-import { formatCentavos, formatPercentual, cn } from "@/lib/utils";
+import { formatCentavos, formatPercentual, formatBytes, cn } from "@/lib/utils";
 import { decomporItemPersistido, categorizarCustos, calcularContribuicaoCustoFixo } from "@/lib/pricing/engine";
 import { ComposicaoCustosChart } from "@/components/orcamentos/composicao-custos-chart";
+
+function IconeArquivo({ mimeType }: { mimeType: string }) {
+  if (mimeType.startsWith("image/")) return <ImageIcon className="text-muted-foreground size-4" />;
+  if (mimeType === "application/pdf") return <FileText className="text-muted-foreground size-4" />;
+  return <FileIcon className="text-muted-foreground size-4" />;
+}
+
+function SecaoArquivosOrcamento({
+  titulo,
+  tipo,
+  orcamentoId,
+  arquivos,
+}: {
+  titulo: string;
+  tipo: "VISUALIZACAO" | "PRODUCAO";
+  orcamentoId: string;
+  arquivos: OrcamentoArquivoDetalhe[];
+}) {
+  const uploadArquivo = useUploadOrcamentoArquivo(orcamentoId);
+  const deletarArquivo = useDeletarOrcamentoArquivo(orcamentoId);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  async function onSelecionarArquivo(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      await uploadArquivo.mutateAsync({ file, tipo });
+      toast.success("Arquivo enviado");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro ao enviar arquivo");
+    }
+  }
+
+  async function excluir(id: string) {
+    try {
+      await deletarArquivo.mutateAsync(id);
+      toast.success("Arquivo removido");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro inesperado");
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader className="flex-row items-center justify-between">
+        <CardTitle>{titulo}</CardTitle>
+        <Button variant="outline" size="sm" disabled={uploadArquivo.isPending} onClick={() => fileInputRef.current?.click()}>
+          <Upload className="size-3.5" />
+          {uploadArquivo.isPending ? "Enviando..." : "Anexar arquivo"}
+        </Button>
+        <input ref={fileInputRef} type="file" className="hidden" onChange={onSelecionarArquivo} />
+      </CardHeader>
+      <CardContent className="grid gap-2">
+        {arquivos.length === 0 && <p className="text-muted-foreground text-sm">Nenhum arquivo enviado ainda.</p>}
+        {arquivos.map((arquivo) => (
+          <div key={arquivo.id} className="flex items-center justify-between gap-2 rounded-md border p-2 text-sm">
+            <div className="flex min-w-0 items-center gap-2">
+              <IconeArquivo mimeType={arquivo.mimeType} />
+              <div className="min-w-0">
+                <div className="truncate font-medium">{arquivo.nomeArquivo}</div>
+                <div className="text-muted-foreground text-xs">
+                  {formatBytes(arquivo.tamanhoBytes)}
+                  {arquivo.enviadoPor && ` · ${arquivo.enviadoPor.nome}`} ·{" "}
+                  {new Date(arquivo.criadoEm).toLocaleDateString("pt-BR")}
+                </div>
+              </div>
+            </div>
+            <div className="flex shrink-0 gap-1">
+              <Button variant="ghost" size="icon" asChild title="Baixar">
+                <a href={`/api/orcamentos/${orcamentoId}/arquivos/${arquivo.id}`} target="_blank" rel="noopener noreferrer">
+                  <Download className="size-4" />
+                </a>
+              </Button>
+              <Button variant="ghost" size="icon" onClick={() => excluir(arquivo.id)} title="Excluir">
+                <Trash2 className="size-4" />
+              </Button>
+            </div>
+          </div>
+        ))}
+      </CardContent>
+    </Card>
+  );
+}
 
 const STATUS_LABEL: Record<string, string> = {
   RASCUNHO: "Rascunho",
@@ -552,6 +649,20 @@ export function OrcamentoDetalheClient({
           </CardContent>
         </Card>
       )}
+
+      <SecaoArquivosOrcamento
+        titulo="Imagens de visualização"
+        tipo="VISUALIZACAO"
+        orcamentoId={orcamento.id}
+        arquivos={orcamento.arquivos.filter((a) => a.tipo === "VISUALIZACAO")}
+      />
+
+      <SecaoArquivosOrcamento
+        titulo="Arquivos de produção"
+        tipo="PRODUCAO"
+        orcamentoId={orcamento.id}
+        arquivos={orcamento.arquivos.filter((a) => a.tipo === "PRODUCAO")}
+      />
     </div>
   );
 }

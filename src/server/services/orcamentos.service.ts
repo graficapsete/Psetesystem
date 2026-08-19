@@ -26,6 +26,7 @@ export function getOrcamento(empresaId: string, id: string) {
       itens: { include: { produtoTemplate: { select: { nome: true, unidadeBase: true } } } },
       comissionados: { include: { funcionario: { select: { id: true, nome: true } } } },
       custosAdicionais: { orderBy: { criadoEm: "asc" } },
+      arquivos: { orderBy: { criadoEm: "desc" }, include: { enviadoPor: { select: { id: true, nome: true } } } },
       ordemProducao: { select: { id: true, numero: true } },
       _count: { select: { visualizacoes: true } },
       visualizacoes: { orderBy: { visualizadoEm: "desc" }, take: 1, select: { visualizadoEm: true } },
