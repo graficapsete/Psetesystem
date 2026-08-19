@@ -10,9 +10,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     redirect("/login");
   }
   return (
-    <div className="flex min-h-full flex-1 gap-3 p-3">
+    <div className="flex h-full flex-1 gap-3 p-3">
       <CommandPalette papel={session.papel} />
-      <aside className="bg-sidebar text-sidebar-foreground ring-sidebar-border hidden w-56 shrink-0 rounded-2xl py-4 shadow-lg ring-1 sm:block">
+      <aside className="bg-sidebar text-sidebar-foreground ring-sidebar-border hidden w-56 shrink-0 overflow-y-auto rounded-2xl py-4 shadow-lg ring-1 sm:block">
         <div className="mb-4 px-4 text-lg font-semibold">Sistema Psete</div>
         <SidebarNav papel={session.papel} />
       </aside>

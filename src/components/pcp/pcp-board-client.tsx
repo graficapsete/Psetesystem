@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { KanbanBoard } from "@/components/kanban/kanban-board";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import type { StatusTone } from "@/components/ui/status-badge";
 import type { KanbanCardData } from "@/components/kanban/types";
 import { useMoverOrdemProducao, useQuadroPCP, type QuadroPCP } from "@/hooks/use-pcp";
 import { formatCentavos, cn } from "@/lib/utils";
@@ -15,6 +16,13 @@ const PRIORIDADE_LABEL: Record<string, string> = {
   NORMAL: "",
   ALTA: "Alta",
   URGENTE: "Urgente",
+};
+
+const PRIORIDADE_TONE: Record<string, StatusTone> = {
+  BAIXA: "neutral",
+  NORMAL: "neutral",
+  ALTA: "warning",
+  URGENTE: "danger",
 };
 
 export function PcpBoardClient({ initialData }: { initialData: QuadroPCP }) {
@@ -42,18 +50,32 @@ export function PcpBoardClient({ initialData }: { initialData: QuadroPCP }) {
           ),
         );
 
-  const cards: KanbanCardData[] = ordensFiltradas.map((o) => ({
-    id: o.id,
-    columnId: o.colunaId,
-    position: o.posicao,
-    title: `#${o.numero} · ${o.orcamento.cliente.nome}`,
-    subtitle: formatCentavos(o.orcamento.totalCentavos),
-    badges: [
-      PRIORIDADE_LABEL[o.prioridade],
-      o.prazoEntrega ? new Date(o.prazoEntrega).toLocaleDateString("pt-BR") : "",
-      ...o.responsaveis.map((r) => r.funcionario.nome),
-    ].filter(Boolean),
-  }));
+  const cards: KanbanCardData[] = ordensFiltradas.map((o) => {
+    const prazoDate = o.prazoEntrega ? new Date(o.prazoEntrega) : null;
+    const atrasado = prazoDate ? prazoDate < new Date() : false;
+
+    const badges: (string | { label: string; tone: StatusTone })[] = [];
+    if (PRIORIDADE_LABEL[o.prioridade]) {
+      badges.push({ label: PRIORIDADE_LABEL[o.prioridade], tone: PRIORIDADE_TONE[o.prioridade] });
+    }
+    if (prazoDate) {
+      badges.push({
+        label: prazoDate.toLocaleDateString("pt-BR"),
+        tone: atrasado ? "danger" : "neutral",
+      });
+    }
+    for (const r of o.responsaveis) badges.push(r.funcionario.nome);
+
+    return {
+      id: o.id,
+      columnId: o.colunaId,
+      position: o.posicao,
+      title: `#${o.numero} · ${o.orcamento.cliente.nome}`,
+      subtitle: formatCentavos(o.orcamento.totalCentavos),
+      badges,
+      accentTone: atrasado ? "danger" : PRIORIDADE_TONE[o.prioridade],
+    };
+  });
 
   function toggleCategoria(categoria: string) {
     setCategoriasAtivas((prev) => {

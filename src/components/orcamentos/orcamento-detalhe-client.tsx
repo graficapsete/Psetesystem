@@ -19,6 +19,7 @@ import { formatDistanceToNow } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Separator } from "@/components/ui/separator";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -34,6 +35,7 @@ import {
 import { formatCentavos, formatPercentual, formatBytes, cn } from "@/lib/utils";
 import { decomporItemPersistido, categorizarCustos, calcularContribuicaoCustoFixo } from "@/lib/pricing/engine";
 import { ComposicaoCustosChart } from "@/components/orcamentos/composicao-custos-chart";
+import { ORCAMENTO_STATUS_LABEL, ORCAMENTO_STATUS_TONE } from "@/lib/orcamento-status";
 
 function IconeArquivo({ mimeType }: { mimeType: string }) {
   if (mimeType.startsWith("image/")) return <ImageIcon className="text-muted-foreground size-4" />;
@@ -118,24 +120,6 @@ function SecaoArquivosOrcamento({
     </Card>
   );
 }
-
-const STATUS_LABEL: Record<string, string> = {
-  RASCUNHO: "Rascunho",
-  ENVIADO: "Enviado",
-  APROVADO: "Aprovado",
-  REJEITADO: "Rejeitado",
-  EXPIRADO: "Expirado",
-  CONVERTIDO: "Convertido",
-};
-
-const STATUS_VARIANT: Record<string, "default" | "outline" | "secondary" | "destructive"> = {
-  RASCUNHO: "outline",
-  ENVIADO: "secondary",
-  APROVADO: "default",
-  REJEITADO: "destructive",
-  EXPIRADO: "destructive",
-  CONVERTIDO: "default",
-};
 
 export function OrcamentoDetalheClient({
   orcamento: inicial,
@@ -258,7 +242,9 @@ export function OrcamentoDetalheClient({
                 Orçamento #{orcamento.numero}
                 {orcamento.versao > 1 && ` v${orcamento.versao}`}
               </h1>
-              <Badge variant={STATUS_VARIANT[orcamento.status]}>{STATUS_LABEL[orcamento.status]}</Badge>
+              <StatusBadge tone={ORCAMENTO_STATUS_TONE[orcamento.status]}>
+                {ORCAMENTO_STATUS_LABEL[orcamento.status]}
+              </StatusBadge>
             </div>
             <p className="text-muted-foreground">
               {orcamento.cliente.nome} · Vendedor: {orcamento.vendedor.nome}

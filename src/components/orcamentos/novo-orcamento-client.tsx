@@ -253,6 +253,38 @@ export function NovoOrcamentoClient({
 
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-4">
+          <div className="bg-card/95 ring-foreground/10 sticky top-0 z-10 grid grid-cols-2 items-center gap-3 rounded-xl px-4 py-2.5 shadow-sm ring-1 backdrop-blur sm:flex sm:justify-between">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+              <div>
+                <span className="text-muted-foreground">Itens: </span>
+                <span className="font-medium">{fields.length}</span>
+              </div>
+              <div>
+                <span className="text-muted-foreground">Total: </span>
+                <span className="font-semibold">{formatCentavos(totalCentavos)}</span>
+              </div>
+              <div className="hidden sm:block">
+                <span className="text-muted-foreground">Margem real: </span>
+                <span
+                  className={cn(
+                    "font-semibold",
+                    lucroLiquidoRealCentavos < 0 ? "text-destructive" : "text-emerald-600 dark:text-emerald-400",
+                  )}
+                >
+                  {formatPercentual(margemLiquidaRealPercentual)}
+                </span>
+              </div>
+            </div>
+            <Button
+              type="submit"
+              size="sm"
+              className="col-span-2 sm:col-span-1"
+              disabled={criar.isPending || fields.length === 0 || taxaInvalida}
+            >
+              {criar.isPending ? "Salvando..." : "Salvar orçamento"}
+            </Button>
+          </div>
+
           <Card>
             <CardHeader>
               <CardTitle>Dados gerais</CardTitle>
