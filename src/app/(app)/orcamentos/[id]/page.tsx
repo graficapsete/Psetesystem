@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { getSessionContext } from "@/lib/auth/session";
 import { getOrcamento } from "@/server/services/orcamentos.service";
+import { getCustoFixoMensalTotal } from "@/server/services/precificacao.service";
 import { OrcamentoDetalheClient } from "@/components/orcamentos/orcamento-detalhe-client";
 
 export default async function OrcamentoDetalhePage({ params }: { params: Promise<{ id: string }> }) {
@@ -9,7 +10,10 @@ export default async function OrcamentoDetalhePage({ params }: { params: Promise
   if (!session) redirect("/login");
   if (!["ADMIN", "VENDEDOR"].includes(session.papel)) redirect("/dashboard");
 
-  const orcamento = await getOrcamento(session.empresaId, id);
+  const [orcamento, custoFixoMensalCentavos] = await Promise.all([
+    getOrcamento(session.empresaId, id),
+    getCustoFixoMensalTotal(session.empresaId),
+  ]);
   if (!orcamento) notFound();
 
   return (
@@ -19,6 +23,7 @@ export default async function OrcamentoDetalhePage({ params }: { params: Promise
         criadoEm: orcamento.criadoEm.toISOString(),
         visualizacoes: orcamento.visualizacoes.map((v) => ({ visualizadoEm: v.visualizadoEm.toISOString() })),
       }}
+      custoFixoMensalCentavos={custoFixoMensalCentavos}
     />
   );
 }

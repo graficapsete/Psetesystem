@@ -345,12 +345,13 @@ model ComposicaoServico {
 }
 
 model ConfiguracaoPrecificacao {
-  id                      String @id @default(cuid())
-  empresaId               String @unique
-  margemLucroPadrao       Float  @default(0.30)
-  impostoPercentualPadrao Float  @default(0.08)
-  comissaoVendedorPadrao  Float  @default(0.05)
-  overheadPercentual      Float  @default(0.10)
+  id                         String @id @default(cuid())
+  empresaId                  String @unique
+  margemLucroPadrao          Float  @default(0.30)
+  impostoPercentualPadrao    Float  @default(0.08)
+  comissaoVendedorPadrao     Float  @default(0.05)
+  overheadPercentual         Float  @default(0.10)
+  tarifaFinanceiraPercentual Float  @default(0)
 
   empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
 }
@@ -391,6 +392,7 @@ model Orcamento {
   impostoPercentual  Float
   comissaoPercentual Float
   overheadPercentual Float           @default(0.1)
+  tarifaFinanceiraPercentual Float   @default(0)
   subtotalCentavos   Int
   descontoCentavos   Int             @default(0)
   totalCentavos      Int

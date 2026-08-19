@@ -179,6 +179,7 @@ export async function createOrcamento(empresaId: string, data: OrcamentoInput) {
       impostoPercentual: data.impostoPercentual,
       comissaoPercentual: data.comissaoPercentual,
       overheadPercentual: data.overheadPercentual,
+      tarifaFinanceiraPercentual: data.tarifaFinanceiraPercentual,
       subtotalCentavos,
       descontoCentavos: data.descontoCentavos,
       totalCentavos,

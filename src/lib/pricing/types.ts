@@ -62,3 +62,31 @@ export interface MaquinaCustoHoraInput {
   custoManutencaoMensalCentavos: number;
   horasProdutivasMes: number;
 }
+
+export interface CategorizacaoCustosInput {
+  custoMateriaisCentavos: number;
+  custoMaoDeObraCentavos: number;
+  custoMaquinaCentavos: number;
+  overheadCentavos: number;
+  impostoCentavos: number;
+  comissoesInternasCentavos: number;
+  comissoesExternasCentavos: number;
+  tarifaFinanceiraCentavos: number;
+  horaHomemCentavos: number;
+  custosDiversosCentavos: number;
+  descontoCentavos: number;
+  totalCentavos: number;
+}
+
+export interface CategorizacaoCustos {
+  materiaPrimaCentavos: number;
+  custoFixoCentavos: number;
+  maoDeObraCentavos: number;
+  tarifasFinanceirasCentavos: number;
+  comissoesInternasCentavos: number;
+  comissoesExternasCentavos: number;
+  tributosCentavos: number;
+  terceirizadosCentavos: number;
+  descontoCentavos: number;
+  margemLiquidaCentavos: number;
+}

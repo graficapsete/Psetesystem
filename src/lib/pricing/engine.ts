@@ -3,6 +3,8 @@ import type {
   ResultadoCalculoItem,
   MaquinaCustoHoraInput,
   ConfiguracaoPrecificacaoCalc,
+  CategorizacaoCustosInput,
+  CategorizacaoCustos,
 } from "./types";
 
 /** Soma das 3 taxas percentuais que compõem o preço final sobre o preço de venda. */
@@ -127,4 +129,61 @@ export function decomporItemPersistido(
   const impostoCentavos = Math.round(item.precoTotalCentavos * taxas.impostoPercentual);
   const comissaoCentavos = item.precoTotalCentavos - item.custoTotalCentavos - lucroCentavos - impostoCentavos;
   return { overheadCentavos, lucroCentavos, impostoCentavos, comissaoCentavos };
+}
+
+/**
+ * Reclassifica os custos de um orçamento nas categorias do gráfico de
+ * composição (matéria-prima, mão de obra, custo fixo, tarifas financeiras,
+ * comissões internas/externas, tributos, terceirizados, desconto) e fecha a
+ * margem líquida como o resto — igual à mesma lógica de "sobra fecha o
+ * total" usada em calcularItem/decomporItemPersistido. Hora-homem entra
+ * como mão de obra extra; "custos diversos" (frete especial etc.) entram
+ * como terceirizados, já que são custos externos ao trabalho em si.
+ */
+export function categorizarCustos(input: CategorizacaoCustosInput): CategorizacaoCustos {
+  const materiaPrimaCentavos = input.custoMateriaisCentavos;
+  const maoDeObraCentavos = input.custoMaoDeObraCentavos + input.custoMaquinaCentavos + input.horaHomemCentavos;
+  const custoFixoCentavos = input.overheadCentavos;
+  const tributosCentavos = input.impostoCentavos;
+  const terceirizadosCentavos = input.custosDiversosCentavos;
+
+  const somaConhecidaCentavos =
+    materiaPrimaCentavos +
+    maoDeObraCentavos +
+    custoFixoCentavos +
+    input.tarifaFinanceiraCentavos +
+    input.comissoesInternasCentavos +
+    input.comissoesExternasCentavos +
+    tributosCentavos +
+    terceirizadosCentavos;
+  const margemLiquidaCentavos = input.totalCentavos - somaConhecidaCentavos;
+
+  return {
+    materiaPrimaCentavos,
+    custoFixoCentavos,
+    maoDeObraCentavos,
+    tarifasFinanceirasCentavos: input.tarifaFinanceiraCentavos,
+    comissoesInternasCentavos: input.comissoesInternasCentavos,
+    comissoesExternasCentavos: input.comissoesExternasCentavos,
+    tributosCentavos,
+    terceirizadosCentavos,
+    descontoCentavos: input.descontoCentavos,
+    margemLiquidaCentavos,
+  };
+}
+
+/**
+ * Quanto desse orçamento sobra internamente (custo fixo recuperado + mão de
+ * obra própria utilizada + lucro) para ajudar a pagar o custo fixo mensal da
+ * empresa, e que fração disso representa sobre o total do mês.
+ */
+export function calcularContribuicaoCustoFixo(
+  categorizacao: CategorizacaoCustos,
+  custoFixoMensalEmpresaCentavos: number,
+): { contribuicaoCentavos: number; percentualDoMensal: number } {
+  const contribuicaoCentavos =
+    categorizacao.custoFixoCentavos + categorizacao.maoDeObraCentavos + categorizacao.margemLiquidaCentavos;
+  const percentualDoMensal =
+    custoFixoMensalEmpresaCentavos > 0 ? contribuicaoCentavos / custoFixoMensalEmpresaCentavos : 0;
+  return { contribuicaoCentavos, percentualDoMensal };
 }

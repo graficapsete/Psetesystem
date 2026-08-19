@@ -56,6 +56,7 @@ export const orcamentoSchema = z
     impostoPercentual: z.coerce.number().min(0).max(0.95),
     comissaoPercentual: z.coerce.number().min(0).max(0.95),
     overheadPercentual: z.coerce.number().min(0).max(2),
+    tarifaFinanceiraPercentual: z.coerce.number().min(0).max(1),
     descontoCentavos: z.coerce.number().int().min(0),
     itens: z.array(orcamentoItemSchema).min(1, "Adicione ao menos um item"),
     comissionados: z.array(orcamentoComissionadoSchema),

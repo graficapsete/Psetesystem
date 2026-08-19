@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { calcularItem, calcularCustoHoraMaquina, validarTaxas, calcularAreaM2, decomporItemPersistido } from "./engine";
-import type { CalcularItemInput } from "./types";
+import {
+  calcularItem,
+  calcularCustoHoraMaquina,
+  validarTaxas,
+  calcularAreaM2,
+  decomporItemPersistido,
+  categorizarCustos,
+  calcularContribuicaoCustoFixo,
+} from "./engine";
+import type { CalcularItemInput, CategorizacaoCustosInput } from "./types";
 
 const configPadrao = {
   margemLucro: 0.3,
@@ -161,5 +169,110 @@ describe("decomporItemPersistido", () => {
     expect(decomposto.lucroCentavos).toBe(original.lucroCentavos);
     expect(decomposto.impostoCentavos).toBe(original.impostoCentavos);
     expect(decomposto.comissaoCentavos).toBe(original.comissaoCentavos);
+  });
+});
+
+describe("categorizarCustos", () => {
+  it("classifica cada categoria e fecha a margem líquida como o resto do total", () => {
+    const input: CategorizacaoCustosInput = {
+      custoMateriaisCentavos: 3000,
+      custoMaoDeObraCentavos: 500,
+      custoMaquinaCentavos: 200,
+      overheadCentavos: 400,
+      impostoCentavos: 300,
+      comissoesInternasCentavos: 250,
+      comissoesExternasCentavos: 100,
+      tarifaFinanceiraCentavos: 50,
+      horaHomemCentavos: 150,
+      custosDiversosCentavos: 200,
+      descontoCentavos: 0,
+      totalCentavos: 6000,
+    };
+    const resultado = categorizarCustos(input);
+
+    expect(resultado.materiaPrimaCentavos).toBe(3000);
+    // mão de obra = 500 (itens) + 200 (máquina) + 150 (hora homem) = 850
+    expect(resultado.maoDeObraCentavos).toBe(850);
+    expect(resultado.custoFixoCentavos).toBe(400);
+    expect(resultado.tarifasFinanceirasCentavos).toBe(50);
+    expect(resultado.comissoesInternasCentavos).toBe(250);
+    expect(resultado.comissoesExternasCentavos).toBe(100);
+    expect(resultado.tributosCentavos).toBe(300);
+    // terceirizados = custos diversos
+    expect(resultado.terceirizadosCentavos).toBe(200);
+
+    // soma de todas as categorias (incluindo margem líquida) deve fechar no total
+    const soma =
+      resultado.materiaPrimaCentavos +
+      resultado.maoDeObraCentavos +
+      resultado.custoFixoCentavos +
+      resultado.tarifasFinanceirasCentavos +
+      resultado.comissoesInternasCentavos +
+      resultado.comissoesExternasCentavos +
+      resultado.tributosCentavos +
+      resultado.terceirizadosCentavos +
+      resultado.margemLiquidaCentavos;
+    expect(soma).toBe(input.totalCentavos);
+  });
+
+  it("margem líquida fica negativa quando os custos somados excedem o total", () => {
+    const resultado = categorizarCustos({
+      custoMateriaisCentavos: 5000,
+      custoMaoDeObraCentavos: 0,
+      custoMaquinaCentavos: 0,
+      overheadCentavos: 0,
+      impostoCentavos: 0,
+      comissoesInternasCentavos: 0,
+      comissoesExternasCentavos: 0,
+      tarifaFinanceiraCentavos: 0,
+      horaHomemCentavos: 0,
+      custosDiversosCentavos: 0,
+      descontoCentavos: 0,
+      totalCentavos: 3000,
+    });
+    expect(resultado.margemLiquidaCentavos).toBe(-2000);
+  });
+});
+
+describe("calcularContribuicaoCustoFixo", () => {
+  it("soma custo fixo + mão de obra + margem líquida e divide pelo custo fixo mensal da empresa", () => {
+    const categorizacao = categorizarCustos({
+      custoMateriaisCentavos: 3000,
+      custoMaoDeObraCentavos: 500,
+      custoMaquinaCentavos: 0,
+      overheadCentavos: 1000,
+      impostoCentavos: 0,
+      comissoesInternasCentavos: 0,
+      comissoesExternasCentavos: 0,
+      tarifaFinanceiraCentavos: 0,
+      horaHomemCentavos: 0,
+      custosDiversosCentavos: 0,
+      descontoCentavos: 0,
+      totalCentavos: 6000,
+    });
+    // margem líquida = 6000 - 3000 - 500 - 1000 = 1500
+    // contribuição = custoFixo(1000) + maoDeObra(500) + margem(1500) = 3000
+    const resultado = calcularContribuicaoCustoFixo(categorizacao, 10000);
+    expect(resultado.contribuicaoCentavos).toBe(3000);
+    expect(resultado.percentualDoMensal).toBe(0.3);
+  });
+
+  it("retorna 0% quando a empresa não tem custo fixo mensal cadastrado", () => {
+    const categorizacao = categorizarCustos({
+      custoMateriaisCentavos: 0,
+      custoMaoDeObraCentavos: 0,
+      custoMaquinaCentavos: 0,
+      overheadCentavos: 0,
+      impostoCentavos: 0,
+      comissoesInternasCentavos: 0,
+      comissoesExternasCentavos: 0,
+      tarifaFinanceiraCentavos: 0,
+      horaHomemCentavos: 0,
+      custosDiversosCentavos: 0,
+      descontoCentavos: 0,
+      totalCentavos: 1000,
+    });
+    const resultado = calcularContribuicaoCustoFixo(categorizacao, 0);
+    expect(resultado.percentualDoMensal).toBe(0);
   });
 });

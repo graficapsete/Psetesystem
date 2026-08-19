@@ -16,6 +16,7 @@ export default async function ConfiguracaoPrecificacaoPage() {
         impostoPercentualPadrao: config.impostoPercentualPadrao,
         comissaoVendedorPadrao: config.comissaoVendedorPadrao,
         overheadPercentual: config.overheadPercentual,
+        tarifaFinanceiraPercentual: config.tarifaFinanceiraPercentual,
       }}
     />
   );

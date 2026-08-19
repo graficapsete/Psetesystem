@@ -5,6 +5,7 @@ import { listFuncionariosAtivos } from "@/server/services/funcionarios.service";
 import {
   listProdutoTemplatesComComposicao,
   getConfiguracaoPrecificacao,
+  getCustoFixoMensalTotal,
 } from "@/server/services/precificacao.service";
 import { NovoOrcamentoClient } from "@/components/orcamentos/novo-orcamento-client";
 
@@ -13,11 +14,12 @@ export default async function NovoOrcamentoPage() {
   if (!session) redirect("/login");
   if (!["ADMIN", "VENDEDOR"].includes(session.papel)) redirect("/dashboard");
 
-  const [clientes, vendedores, templates, config] = await Promise.all([
+  const [clientes, vendedores, templates, config, custoFixoMensalCentavos] = await Promise.all([
     listClientes(session.empresaId),
     listFuncionariosAtivos(session.empresaId),
     listProdutoTemplatesComComposicao(session.empresaId),
     getConfiguracaoPrecificacao(session.empresaId),
+    getCustoFixoMensalTotal(session.empresaId),
   ]);
 
   return (
@@ -43,7 +45,9 @@ export default async function NovoOrcamentoPage() {
         impostoPercentual: config.impostoPercentualPadrao,
         comissaoPercentual: config.comissaoVendedorPadrao,
         overheadPercentual: config.overheadPercentual,
+        tarifaFinanceiraPercentual: config.tarifaFinanceiraPercentual,
       }}
+      custoFixoMensalCentavos={custoFixoMensalCentavos}
     />
   );
 }

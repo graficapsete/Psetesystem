@@ -19,7 +19,8 @@ import {
   type OrcamentoDetalhe,
 } from "@/hooks/use-orcamentos";
 import { formatCentavos, formatPercentual, cn } from "@/lib/utils";
-import { decomporItemPersistido } from "@/lib/pricing/engine";
+import { decomporItemPersistido, categorizarCustos, calcularContribuicaoCustoFixo } from "@/lib/pricing/engine";
+import { ComposicaoCustosChart } from "@/components/orcamentos/composicao-custos-chart";
 
 const STATUS_LABEL: Record<string, string> = {
   RASCUNHO: "Rascunho",
@@ -39,7 +40,13 @@ const STATUS_VARIANT: Record<string, "default" | "outline" | "secondary" | "dest
   CONVERTIDO: "default",
 };
 
-export function OrcamentoDetalheClient({ orcamento: inicial }: { orcamento: OrcamentoDetalhe }) {
+export function OrcamentoDetalheClient({
+  orcamento: inicial,
+  custoFixoMensalCentavos,
+}: {
+  orcamento: OrcamentoDetalhe;
+  custoFixoMensalCentavos: number;
+}) {
   const { data: orcamento = inicial } = useOrcamento(inicial.id);
   const atualizarStatus = useAtualizarStatusOrcamento(orcamento.id);
   const converter = useConverterEmOrdemProducao(orcamento.id);
@@ -100,11 +107,43 @@ export function OrcamentoDetalheClient({ orcamento: inicial }: { orcamento: Orca
   // usado para calcular o preço de cada item.
   const comissaoRealCentavos = Math.round(orcamento.totalCentavos * orcamento.comissaoPercentual);
   const impostoRealCentavos = Math.round(orcamento.totalCentavos * orcamento.impostoPercentual);
-  const lucroLiquidoRealCentavos =
-    orcamento.totalCentavos - custoTotalOrcamento - comissaoRealCentavos - impostoRealCentavos;
+  const houveDesconto = orcamento.descontoCentavos > 0;
+
+  const comissoesInternasCentavos = orcamento.comissionados
+    .filter((c) => c.tipo === "INTERNA")
+    .reduce((soma, c) => soma + Math.round(orcamento.totalCentavos * c.percentual), 0);
+  const comissoesExternasCentavos = orcamento.comissionados
+    .filter((c) => c.tipo === "EXTERNA")
+    .reduce((soma, c) => soma + Math.round(orcamento.totalCentavos * c.percentual), 0);
+  const horaHomemCentavos = orcamento.custosAdicionais
+    .filter((c) => c.tipo === "HORA_HOMEM")
+    .reduce((soma, c) => soma + c.valorCentavos, 0);
+  const custosDiversosCentavos = orcamento.custosAdicionais
+    .filter((c) => c.tipo === "DIVERSO")
+    .reduce((soma, c) => soma + c.valorCentavos, 0);
+  const tarifaFinanceiraCentavos = Math.round(orcamento.totalCentavos * orcamento.tarifaFinanceiraPercentual);
+
+  const categorizacao = categorizarCustos({
+    custoMateriaisCentavos: orcamento.itens.reduce((s, i) => s + i.custoMateriaisCentavos, 0),
+    custoMaoDeObraCentavos: orcamento.itens.reduce((s, i) => s + i.custoMaoDeObraCentavos, 0),
+    custoMaquinaCentavos: orcamento.itens.reduce((s, i) => s + i.custoMaquinaCentavos, 0),
+    overheadCentavos: itensComBreakdown.reduce((s, { breakdown }) => s + breakdown.overheadCentavos, 0),
+    impostoCentavos: impostoRealCentavos,
+    comissoesInternasCentavos,
+    comissoesExternasCentavos,
+    tarifaFinanceiraCentavos,
+    horaHomemCentavos,
+    custosDiversosCentavos,
+    descontoCentavos: orcamento.descontoCentavos,
+    totalCentavos: orcamento.totalCentavos,
+  });
+  const contribuicao = calcularContribuicaoCustoFixo(categorizacao, custoFixoMensalCentavos);
+  // Fonte única de verdade para "lucro real": vem da mesma categorização usada no
+  // gráfico de composição de custos, já descontando tarifa financeira e terceirizados —
+  // evita mostrar dois números de margem diferentes na mesma tela.
+  const lucroLiquidoRealCentavos = categorizacao.margemLiquidaCentavos;
   const margemLiquidaRealPercentual =
     orcamento.totalCentavos > 0 ? lucroLiquidoRealCentavos / orcamento.totalCentavos : 0;
-  const houveDesconto = orcamento.descontoCentavos > 0;
 
   return (
     <div className="grid gap-4">
@@ -438,6 +477,22 @@ export function OrcamentoDetalheClient({ orcamento: inicial }: { orcamento: Orca
               O desconto de {formatCentavos(orcamento.descontoCentavos)} reduziu a margem planejada de{" "}
               {formatPercentual(orcamento.margemLucro)} para {formatPercentual(margemLiquidaRealPercentual)} de
               margem real.
+            </p>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Composição de custos</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-3">
+          <ComposicaoCustosChart categorizacao={categorizacao} totalCentavos={orcamento.totalCentavos} />
+          {custoFixoMensalCentavos > 0 && (
+            <p className="text-muted-foreground text-xs">
+              Esse trabalho contribui com {formatCentavos(contribuicao.contribuicaoCentavos)} (
+              {(contribuicao.percentualDoMensal * 100).toFixed(2)}% do seu custo fixo mensal de{" "}
+              {formatCentavos(custoFixoMensalCentavos)}) para pagar os custos fixos da empresa.
             </p>
           )}
         </CardContent>

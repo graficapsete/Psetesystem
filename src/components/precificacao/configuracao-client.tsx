@@ -106,6 +106,23 @@ export function ConfiguracaoClient({ initialData }: { initialData: ConfiguracaoP
                   </FormItem>
                 )}
               />
+              <FormField
+                control={form.control}
+                name="tarifaFinanceiraPercentual"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Tarifa financeira padrão (%)</FormLabel>
+                    <FormControl>
+                      <PercentInput value={field.value} onChange={field.onChange} />
+                    </FormControl>
+                    <FormDescription>
+                      Taxas de cartão, boleto etc. Não entra no cálculo do preço de venda — só aparece no
+                      detalhamento de custos do orçamento.
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
               <p className={`text-sm ${soma >= 1 ? "text-destructive font-medium" : "text-muted-foreground"}`}>
                 Soma margem + imposto + comissão: {(soma * 100).toFixed(1)}%
                 {soma >= 1 && " — precisa ser menor que 100%"}

@@ -283,3 +283,12 @@ export function updateConfiguracaoPrecificacao(empresaId: string, data: Configur
     update: data,
   });
 }
+
+/** Soma dos custos fixos mensais ativos da empresa — usado para calcular quanto um orçamento contribui para pagá-los. */
+export async function getCustoFixoMensalTotal(empresaId: string): Promise<number> {
+  const resultado = await prisma.custoFixo.aggregate({
+    where: { empresaId, ativo: true },
+    _sum: { valorMensalCentavos: true },
+  });
+  return resultado._sum.valorMensalCentavos ?? 0;
+}

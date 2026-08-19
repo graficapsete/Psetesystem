@@ -258,6 +258,7 @@ async function main() {
     impostoPercentual: 0.08,
     comissaoPercentual: 0.05,
     overheadPercentual: 0.1,
+    tarifaFinanceiraPercentual: 0,
     descontoCentavos: 0,
     comissionados: [],
     custosAdicionais: [],

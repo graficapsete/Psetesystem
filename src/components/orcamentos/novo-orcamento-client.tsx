@@ -16,10 +16,17 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { orcamentoSchema, type OrcamentoInput } from "@/lib/validators/orcamento.schema";
 import { useCreateOrcamento } from "@/hooks/use-orcamentos";
 import { CurrencyInput, PercentInput } from "@/components/precificacao/currency-input";
-import { calcularItem, calcularAreaM2, taxaTotalPercentual } from "@/lib/pricing/engine";
+import {
+  calcularItem,
+  calcularAreaM2,
+  taxaTotalPercentual,
+  categorizarCustos,
+  calcularContribuicaoCustoFixo,
+} from "@/lib/pricing/engine";
 import type { UnidadeReferenciaServico } from "@/lib/pricing/types";
 import { formatCentavos, formatPercentual, cn } from "@/lib/utils";
 import { AlertTriangle } from "lucide-react";
+import { ComposicaoCustosChart } from "@/components/orcamentos/composicao-custos-chart";
 
 interface TemplateComposto {
   id: string;
@@ -55,6 +62,7 @@ export function NovoOrcamentoClient({
   vendedores,
   templates,
   configPadrao,
+  custoFixoMensalCentavos,
 }: {
   clientes: { id: string; nome: string; enderecos: ClienteEnderecoResumo[] }[];
   vendedores: { id: string; nome: string; percentualComissao: number | null }[];
@@ -64,7 +72,9 @@ export function NovoOrcamentoClient({
     impostoPercentual: number;
     comissaoPercentual: number;
     overheadPercentual: number;
+    tarifaFinanceiraPercentual: number;
   };
+  custoFixoMensalCentavos: number;
 }) {
   const router = useRouter();
   const criar = useCreateOrcamento();
@@ -90,6 +100,7 @@ export function NovoOrcamentoClient({
       impostoPercentual: configPadrao.impostoPercentual,
       comissaoPercentual: configPadrao.comissaoPercentual,
       overheadPercentual: configPadrao.overheadPercentual,
+      tarifaFinanceiraPercentual: configPadrao.tarifaFinanceiraPercentual,
       descontoCentavos: 0,
       itens: [],
       comissionados: [],
@@ -117,7 +128,9 @@ export function NovoOrcamentoClient({
   const impostoPercentual = useWatch({ control: form.control, name: "impostoPercentual" });
   const comissaoPercentual = useWatch({ control: form.control, name: "comissaoPercentual" });
   const overheadPercentual = useWatch({ control: form.control, name: "overheadPercentual" });
+  const tarifaFinanceiraPercentual = useWatch({ control: form.control, name: "tarifaFinanceiraPercentual" });
   const descontoCentavos = useWatch({ control: form.control, name: "descontoCentavos" });
+  const comissionadosValores = useWatch({ control: form.control, name: "comissionados" }) ?? [];
 
   const config = useMemo(
     () => ({
@@ -174,7 +187,40 @@ export function NovoOrcamentoClient({
   // (totalCentavos, já líquido do desconto) — não sobre o subtotal teórico.
   const comissaoRealCentavos = Math.round(totalCentavos * (comissaoPercentual || 0));
   const impostoRealCentavos = Math.round(totalCentavos * (impostoPercentual || 0));
-  const lucroLiquidoRealCentavos = totalCentavos - custoTotalOrcamento - comissaoRealCentavos - impostoRealCentavos;
+
+  const comissoesInternasCentavos = comissionadosValores
+    .filter((c) => c.tipo === "INTERNA")
+    .reduce((soma, c) => soma + Math.round(totalCentavos * (c.percentual || 0)), 0);
+  const comissoesExternasCentavos = comissionadosValores
+    .filter((c) => c.tipo === "EXTERNA")
+    .reduce((soma, c) => soma + Math.round(totalCentavos * (c.percentual || 0)), 0);
+  const horaHomemCentavos = custosAdicionaisValores
+    .filter((c) => c.tipo === "HORA_HOMEM")
+    .reduce((soma, c) => soma + Math.round((c.horas || 0) * (c.valorHoraCentavos || 0)), 0);
+  const custosDiversosCentavos = custosAdicionaisValores
+    .filter((c) => c.tipo === "DIVERSO")
+    .reduce((soma, c) => soma + (c.valorCentavos || 0), 0);
+  const tarifaFinanceiraCentavos = Math.round(totalCentavos * (tarifaFinanceiraPercentual || 0));
+
+  const categorizacao = categorizarCustos({
+    custoMateriaisCentavos: resultadosItens.reduce((s, r) => s + (r?.custoMateriaisCentavos ?? 0), 0),
+    custoMaoDeObraCentavos: resultadosItens.reduce((s, r) => s + (r?.custoMaoDeObraCentavos ?? 0), 0),
+    custoMaquinaCentavos: resultadosItens.reduce((s, r) => s + (r?.custoMaquinaCentavos ?? 0), 0),
+    overheadCentavos: resultadosItens.reduce((s, r) => s + (r?.overheadCentavos ?? 0), 0),
+    impostoCentavos: impostoRealCentavos,
+    comissoesInternasCentavos,
+    comissoesExternasCentavos,
+    tarifaFinanceiraCentavos,
+    horaHomemCentavos,
+    custosDiversosCentavos,
+    descontoCentavos: descontoCentavos || 0,
+    totalCentavos,
+  });
+  const contribuicao = calcularContribuicaoCustoFixo(categorizacao, custoFixoMensalCentavos);
+  // Fonte única de verdade para "lucro real": vem da mesma categorização usada no
+  // gráfico de composição de custos, já descontando tarifa financeira e terceirizados —
+  // evita mostrar dois números de margem diferentes na mesma tela.
+  const lucroLiquidoRealCentavos = categorizacao.margemLiquidaCentavos;
   const margemLiquidaRealPercentual = totalCentavos > 0 ? lucroLiquidoRealCentavos / totalCentavos : 0;
 
   async function onSubmit(values: OrcamentoInput) {
@@ -284,7 +330,7 @@ export function NovoOrcamentoClient({
                 />
               </div>
 
-              <div className="grid grid-cols-5 gap-4">
+              <div className="grid grid-cols-3 gap-4">
                 <FormField
                   control={form.control}
                   name="margemLucro"
@@ -330,6 +376,19 @@ export function NovoOrcamentoClient({
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Overhead (%)</FormLabel>
+                      <FormControl>
+                        <PercentInput value={field.value} onChange={field.onChange} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="tarifaFinanceiraPercentual"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Tarifa financeira (%)</FormLabel>
                       <FormControl>
                         <PercentInput value={field.value} onChange={field.onChange} />
                       </FormControl>
@@ -977,6 +1036,24 @@ export function NovoOrcamentoClient({
               )}
             </CardContent>
           </Card>
+
+          {totalCentavos > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Composição de custos</CardTitle>
+              </CardHeader>
+              <CardContent className="grid gap-3">
+                <ComposicaoCustosChart categorizacao={categorizacao} totalCentavos={totalCentavos} />
+                {custoFixoMensalCentavos > 0 && (
+                  <p className="text-muted-foreground text-xs">
+                    Esse trabalho contribui com {formatCentavos(contribuicao.contribuicaoCentavos)} (
+                    {(contribuicao.percentualDoMensal * 100).toFixed(2)}% do seu custo fixo mensal de{" "}
+                    {formatCentavos(custoFixoMensalCentavos)}) para pagar os custos fixos da empresa.
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+          )}
 
           <Card>
             <CardHeader>
