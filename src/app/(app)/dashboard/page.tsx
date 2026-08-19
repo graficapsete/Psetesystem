@@ -1,25 +1,20 @@
+import { redirect } from "next/navigation";
 import { getSessionContext } from "@/lib/auth/session";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { getDashboard } from "@/server/services/dashboard.service";
+import { DashboardClient } from "@/components/dashboard/dashboard-client";
 
 export default async function DashboardPage() {
   const session = await getSessionContext();
+  if (!session) redirect("/login");
+
+  const dados = await getDashboard(session.empresaId);
 
   return (
-    <div className="grid gap-4">
-      <div>
-        <h1 className="text-2xl font-semibold">Olá, {session?.usuario.nome}</h1>
-        <p className="text-muted-foreground">Visão geral de {session?.empresaNome}</p>
-      </div>
-      <Card>
-        <CardHeader>
-          <CardTitle>Bem-vindo ao Sistema Psete</CardTitle>
-          <CardDescription>
-            Os módulos de clientes, precificação, orçamentos, PCP, financeiro, relatórios e CRM
-            serão liberados nas próximas fases de implementação.
-          </CardDescription>
-        </CardHeader>
-        <CardContent />
-      </Card>
-    </div>
+    <DashboardClient
+      usuarioNome={session.usuario.nome}
+      empresaNome={session.empresaNome}
+      papel={session.papel}
+      dados={dados}
+    />
   );
 }
