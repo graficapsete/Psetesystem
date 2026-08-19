@@ -19,6 +19,7 @@ import {
   Wallet,
   ArrowDownCircle,
   ArrowUpCircle,
+  BarChart3,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { PapelUsuario } from "@/generated/prisma/enums";
@@ -89,6 +90,20 @@ const NAV_GROUPS: NavGroup[] = [
         icon: Truck,
         papeis: ["ADMIN", "FINANCEIRO"],
       },
+    ],
+  },
+  {
+    label: "Relatórios",
+    items: [
+      {
+        href: "/relatorios/financeiro",
+        label: "Financeiro",
+        icon: BarChart3,
+        papeis: ["ADMIN", "FINANCEIRO"],
+      },
+      { href: "/relatorios/vendas", label: "Vendas", icon: BarChart3, papeis: ["ADMIN", "VENDEDOR"] },
+      { href: "/relatorios/producao", label: "Produção", icon: BarChart3, papeis: ["ADMIN", "PRODUCAO"] },
+      { href: "/relatorios/precificacao", label: "Precificação", icon: BarChart3, papeis: ["ADMIN"] },
     ],
   },
   {
