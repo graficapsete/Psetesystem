@@ -4,6 +4,7 @@ import type { ClienteInput, ClienteContatoInput, ClienteEnderecoInput } from "@/
 export function listClientes(empresaId: string) {
   return prisma.cliente.findMany({
     where: { empresaId },
+    include: { enderecos: true },
     orderBy: { nome: "asc" },
   });
 }
@@ -27,6 +28,9 @@ export function createCliente(empresaId: string, data: ClienteInput) {
       documento: data.documento,
       email: data.email || null,
       telefone: data.telefone || null,
+      celular: data.celular || null,
+      classificacao: data.classificacao ?? null,
+      origem: data.origem || null,
       observacoes: data.observacoes || null,
     },
   });
@@ -41,6 +45,9 @@ export function updateCliente(empresaId: string, id: string, data: ClienteInput)
       documento: data.documento,
       email: data.email || null,
       telefone: data.telefone || null,
+      celular: data.celular || null,
+      classificacao: data.classificacao ?? null,
+      origem: data.origem || null,
       observacoes: data.observacoes || null,
     },
   });

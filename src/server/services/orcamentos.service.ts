@@ -21,7 +21,10 @@ export function getOrcamento(empresaId: string, id: string) {
     include: {
       cliente: { select: { id: true, nome: true, documento: true } },
       vendedor: { select: { id: true, nome: true } },
+      atendente: { select: { id: true, nome: true } },
+      enderecoEntrega: true,
       itens: { include: { produtoTemplate: { select: { nome: true, unidadeBase: true } } } },
+      comissionados: { include: { funcionario: { select: { id: true, nome: true } } } },
       ordemProducao: { select: { id: true, numero: true } },
       _count: { select: { visualizacoes: true } },
       visualizacoes: { orderBy: { visualizadoEm: "desc" }, take: 1, select: { visualizadoEm: true } },
@@ -113,14 +116,51 @@ export async function createOrcamento(empresaId: string, data: OrcamentoInput) {
   const totalCentavos = Math.max(0, subtotalCentavos - data.descontoCentavos);
   const numero = await proximoNumeroOrcamento(empresaId);
 
+  // Nunca confia em IDs relacionados vindos do cliente sem confirmar que pertencem
+  // a esta empresa (atendente) ou a este cliente (endereço de entrega) — mesma
+  // regra já aplicada ao produtoTemplateId acima.
+  const atendenteId = data.atendenteId || null;
+  if (atendenteId) {
+    const atendente = await prisma.funcionario.findFirst({ where: { id: atendenteId, empresaId } });
+    if (!atendente) throw new Error("Atendente não encontrado");
+  }
+  const enderecoEntregaId = data.enderecoEntregaId || null;
+  if (enderecoEntregaId) {
+    const endereco = await prisma.clienteEndereco.findFirst({
+      where: { id: enderecoEntregaId, clienteId: data.clienteId },
+    });
+    if (!endereco) throw new Error("Endereço de entrega não encontrado");
+  }
+
+  const comissionadosCriar = await Promise.all(
+    (data.comissionados ?? []).map(async (c) => {
+      if (c.tipo === "INTERNA") {
+        const funcionario = await prisma.funcionario.findFirst({
+          where: { id: c.funcionarioId, empresaId },
+        });
+        if (!funcionario) throw new Error("Funcionário comissionado não encontrado");
+        return { funcionarioId: funcionario.id, nomeExterno: null, tipo: c.tipo, percentual: c.percentual };
+      }
+      return { funcionarioId: null, nomeExterno: c.nomeExterno || null, tipo: c.tipo, percentual: c.percentual };
+    }),
+  );
+
   return prisma.orcamento.create({
     data: {
       empresaId,
       clienteId: data.clienteId,
       vendedorId: data.vendedorId,
+      atendenteId,
+      enderecoEntregaId,
       numero,
       validadeDias: data.validadeDias,
       observacoes: data.observacoes || null,
+      trabalho: data.trabalho || null,
+      logistica: data.logistica || null,
+      campanha: data.campanha || null,
+      formaPagamento: data.formaPagamento || null,
+      condicoesPagamento: data.condicoesPagamento || null,
+      tipoFaturamento: data.tipoFaturamento || null,
       margemLucro: data.margemLucro,
       impostoPercentual: data.impostoPercentual,
       comissaoPercentual: data.comissaoPercentual,
@@ -129,8 +169,9 @@ export async function createOrcamento(empresaId: string, data: OrcamentoInput) {
       descontoCentavos: data.descontoCentavos,
       totalCentavos,
       itens: { create: itensCalculados },
+      comissionados: { create: comissionadosCriar },
     },
-    include: { itens: true },
+    include: { itens: true, comissionados: true },
   });
 }
 

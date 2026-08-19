@@ -22,7 +22,20 @@ export default async function NovoOrcamentoPage() {
 
   return (
     <NovoOrcamentoClient
-      clientes={clientes.filter((c) => c.ativo).map((c) => ({ id: c.id, nome: c.nome }))}
+      clientes={clientes
+        .filter((c) => c.ativo)
+        .map((c) => ({
+          id: c.id,
+          nome: c.nome,
+          enderecos: c.enderecos.map((e) => ({
+            id: e.id,
+            logradouro: e.logradouro,
+            numero: e.numero,
+            bairro: e.bairro,
+            cidade: e.cidade,
+            uf: e.uf,
+          })),
+        }))}
       vendedores={vendedores}
       templates={templates}
       configPadrao={{

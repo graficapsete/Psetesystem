@@ -6,6 +6,9 @@ export const clienteSchema = z.object({
   documento: z.string().min(11, "Documento inválido"),
   email: z.string().email("E-mail inválido").optional().or(z.literal("")),
   telefone: z.string().optional().or(z.literal("")),
+  celular: z.string().optional().or(z.literal("")),
+  classificacao: z.coerce.number().int().min(1).max(5).optional(),
+  origem: z.string().optional().or(z.literal("")),
   observacoes: z.string().optional().or(z.literal("")),
 });
 

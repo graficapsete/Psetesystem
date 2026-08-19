@@ -65,7 +65,15 @@ export function ClienteDetalheClient({ cliente: inicial }: { cliente: ClienteDet
           </div>
           <p className="text-muted-foreground">
             {cliente.tipoPessoa === "JURIDICA" ? "Pessoa jurídica" : "Pessoa física"} · {cliente.documento}
+            {cliente.celular && <> · {cliente.celular}</>}
+            {cliente.origem && <> · Origem: {cliente.origem}</>}
           </p>
+          {cliente.classificacao && (
+            <p className="text-amber-500 text-sm">
+              {"★".repeat(cliente.classificacao)}
+              <span className="text-muted-foreground">{"★".repeat(5 - cliente.classificacao)}</span>
+            </p>
+          )}
         </div>
         <ClienteFormDialog cliente={cliente} trigger={<Button variant="outline">Editar dados</Button>} />
       </div>

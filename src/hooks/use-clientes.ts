@@ -10,6 +10,9 @@ export interface ClienteListItem {
   documento: string;
   email: string | null;
   telefone: string | null;
+  celular: string | null;
+  classificacao: number | null;
+  origem: string | null;
   observacoes: string | null;
   ativo: boolean;
 }

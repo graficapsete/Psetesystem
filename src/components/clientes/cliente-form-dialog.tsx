@@ -27,6 +27,9 @@ const VAZIO: ClienteInput = {
   documento: "",
   email: "",
   telefone: "",
+  celular: "",
+  classificacao: undefined,
+  origem: "",
   observacoes: "",
 };
 
@@ -37,6 +40,9 @@ function paraInput(cliente: ClienteListItem): ClienteInput {
     documento: cliente.documento,
     email: cliente.email ?? "",
     telefone: cliente.telefone ?? "",
+    celular: cliente.celular ?? "",
+    classificacao: cliente.classificacao ?? undefined,
+    origem: cliente.origem ?? "",
     observacoes: cliente.observacoes ?? "",
   };
 }
@@ -155,6 +161,63 @@ export function ClienteFormDialog({ trigger, cliente }: { trigger: React.ReactNo
                     <FormLabel>Telefone</FormLabel>
                     <FormControl>
                       <Input {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
+            <div className="grid grid-cols-3 gap-4">
+              <FormField
+                control={form.control}
+                name="celular"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Celular</FormLabel>
+                    <FormControl>
+                      <Input {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="classificacao"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Classificação</FormLabel>
+                    <Select
+                      onValueChange={(v) => field.onChange(v === "0" ? undefined : Number(v))}
+                      value={field.value ? String(field.value) : "0"}
+                    >
+                      <FormControl>
+                        <SelectTrigger className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="0">—</SelectItem>
+                        {[1, 2, 3, 4, 5].map((n) => (
+                          <SelectItem key={n} value={String(n)}>
+                            {"★".repeat(n)}
+                            {"☆".repeat(5 - n)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="origem"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Origem</FormLabel>
+                    <FormControl>
+                      <Input placeholder="Carteira, Indicação..." {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>

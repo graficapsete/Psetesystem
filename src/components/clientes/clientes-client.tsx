@@ -60,6 +60,8 @@ export function ClientesClient({ initialData }: { initialData: ClienteListItem[]
             <TableHead>Tipo</TableHead>
             <TableHead>Documento</TableHead>
             <TableHead>Contato</TableHead>
+            <TableHead>Origem</TableHead>
+            <TableHead>Classificação</TableHead>
             <TableHead>Status</TableHead>
             <TableHead className="text-right">Ações</TableHead>
           </TableRow>
@@ -71,6 +73,17 @@ export function ClientesClient({ initialData }: { initialData: ClienteListItem[]
               <TableCell>{cliente.tipoPessoa === "JURIDICA" ? "Jurídica" : "Física"}</TableCell>
               <TableCell>{cliente.documento}</TableCell>
               <TableCell>{cliente.telefone ?? cliente.email ?? "—"}</TableCell>
+              <TableCell>{cliente.origem ?? "—"}</TableCell>
+              <TableCell>
+                {cliente.classificacao ? (
+                  <span className="text-amber-500" title={`${cliente.classificacao}/5`}>
+                    {"★".repeat(cliente.classificacao)}
+                    <span className="text-muted-foreground">{"★".repeat(5 - cliente.classificacao)}</span>
+                  </span>
+                ) : (
+                  "—"
+                )}
+              </TableCell>
               <TableCell>
                 <Badge variant={cliente.ativo ? "default" : "outline"}>
                   {cliente.ativo ? "Ativo" : "Inativo"}

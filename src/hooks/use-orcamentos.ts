@@ -30,9 +30,23 @@ export interface OrcamentoItemDetalhe {
   produtoTemplate: { nome: string; unidadeBase: string } | null;
 }
 
+export interface OrcamentoComissionadoDetalhe {
+  id: string;
+  tipo: string;
+  percentual: number;
+  nomeExterno: string | null;
+  funcionario: { id: string; nome: string } | null;
+}
+
 export interface OrcamentoDetalhe extends OrcamentoListItem {
   observacoes: string | null;
   validadeDias: number;
+  trabalho: string | null;
+  logistica: string | null;
+  campanha: string | null;
+  formaPagamento: string | null;
+  condicoesPagamento: string | null;
+  tipoFaturamento: string | null;
   margemLucro: number;
   impostoPercentual: number;
   comissaoPercentual: number;
@@ -41,7 +55,17 @@ export interface OrcamentoDetalhe extends OrcamentoListItem {
   descontoCentavos: number;
   cliente: { id: string; nome: string; documento: string };
   vendedor: { id: string; nome: string };
+  atendente: { id: string; nome: string } | null;
+  enderecoEntrega: {
+    id: string;
+    logradouro: string;
+    numero: string | null;
+    bairro: string | null;
+    cidade: string;
+    uf: string;
+  } | null;
   itens: OrcamentoItemDetalhe[];
+  comissionados: OrcamentoComissionadoDetalhe[];
   ordemProducao: { id: string; numero: number } | null;
   linkPublicoToken: string | null;
   _count: { visualizacoes: number };

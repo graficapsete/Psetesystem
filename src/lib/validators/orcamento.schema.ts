@@ -9,18 +9,40 @@ export const orcamentoItemSchema = z.object({
 });
 export type OrcamentoItemInput = z.infer<typeof orcamentoItemSchema>;
 
+export const orcamentoComissionadoSchema = z
+  .object({
+    funcionarioId: z.string().optional().or(z.literal("")),
+    nomeExterno: z.string().optional().or(z.literal("")),
+    tipo: z.enum(["INTERNA", "EXTERNA"]),
+    percentual: z.coerce.number().min(0).max(1),
+  })
+  .refine((d) => (d.tipo === "INTERNA" ? !!d.funcionarioId : !!d.nomeExterno?.trim()), {
+    message: "Selecione um funcionário (interna) ou informe o nome (externa)",
+    path: ["funcionarioId"],
+  });
+export type OrcamentoComissionadoInput = z.infer<typeof orcamentoComissionadoSchema>;
+
 export const orcamentoSchema = z
   .object({
     clienteId: z.string().min(1, "Selecione um cliente"),
     vendedorId: z.string().min(1, "Selecione um vendedor"),
+    atendenteId: z.string().optional().or(z.literal("")),
+    enderecoEntregaId: z.string().optional().or(z.literal("")),
     validadeDias: z.coerce.number().int().min(1),
     observacoes: z.string().optional().or(z.literal("")),
+    trabalho: z.string().optional().or(z.literal("")),
+    logistica: z.string().optional().or(z.literal("")),
+    campanha: z.string().optional().or(z.literal("")),
+    formaPagamento: z.string().optional().or(z.literal("")),
+    condicoesPagamento: z.string().optional().or(z.literal("")),
+    tipoFaturamento: z.string().optional().or(z.literal("")),
     margemLucro: z.coerce.number().min(0).max(0.95),
     impostoPercentual: z.coerce.number().min(0).max(0.95),
     comissaoPercentual: z.coerce.number().min(0).max(0.95),
     overheadPercentual: z.coerce.number().min(0).max(2),
     descontoCentavos: z.coerce.number().int().min(0),
     itens: z.array(orcamentoItemSchema).min(1, "Adicione ao menos um item"),
+    comissionados: z.array(orcamentoComissionadoSchema),
   })
   .refine((d) => d.margemLucro + d.impostoPercentual + d.comissaoPercentual < 1, {
     message: "A soma de margem + imposto + comissão deve ser menor que 100%",

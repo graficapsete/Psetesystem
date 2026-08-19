@@ -124,6 +124,7 @@ export function OrcamentoDetalheClient({ orcamento: inicial }: { orcamento: Orca
             </div>
             <p className="text-muted-foreground">
               {orcamento.cliente.nome} · Vendedor: {orcamento.vendedor.nome}
+              {orcamento.atendente && <> · Atendente: {orcamento.atendente.nome}</>}
             </p>
             {orcamento.linkPublicoToken && (
               <div className="text-muted-foreground mt-1 flex items-center gap-1.5 text-sm">
@@ -190,6 +191,87 @@ export function OrcamentoDetalheClient({ orcamento: inicial }: { orcamento: Orca
           </div>
         </div>
       </div>
+
+      {(orcamento.trabalho ||
+        orcamento.logistica ||
+        orcamento.campanha ||
+        orcamento.enderecoEntrega ||
+        orcamento.formaPagamento ||
+        orcamento.condicoesPagamento ||
+        orcamento.tipoFaturamento) && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Dados comerciais</CardTitle>
+          </CardHeader>
+          <CardContent className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
+            {orcamento.trabalho && (
+              <div>
+                <div className="text-muted-foreground text-xs">Trabalho</div>
+                <div>{orcamento.trabalho}</div>
+              </div>
+            )}
+            {orcamento.logistica && (
+              <div>
+                <div className="text-muted-foreground text-xs">Logística</div>
+                <div>{orcamento.logistica}</div>
+              </div>
+            )}
+            {orcamento.campanha && (
+              <div>
+                <div className="text-muted-foreground text-xs">Campanha</div>
+                <div>{orcamento.campanha}</div>
+              </div>
+            )}
+            {orcamento.enderecoEntrega && (
+              <div>
+                <div className="text-muted-foreground text-xs">Endereço de entrega</div>
+                <div>
+                  {orcamento.enderecoEntrega.logradouro}
+                  {orcamento.enderecoEntrega.numero ? `, ${orcamento.enderecoEntrega.numero}` : ""} —{" "}
+                  {orcamento.enderecoEntrega.cidade}/{orcamento.enderecoEntrega.uf}
+                </div>
+              </div>
+            )}
+            {orcamento.formaPagamento && (
+              <div>
+                <div className="text-muted-foreground text-xs">Forma de pagamento</div>
+                <div>{orcamento.formaPagamento}</div>
+              </div>
+            )}
+            {orcamento.condicoesPagamento && (
+              <div>
+                <div className="text-muted-foreground text-xs">Condições de pagamento</div>
+                <div>{orcamento.condicoesPagamento}</div>
+              </div>
+            )}
+            {orcamento.tipoFaturamento && (
+              <div>
+                <div className="text-muted-foreground text-xs">Faturamento</div>
+                <div>{orcamento.tipoFaturamento}</div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {orcamento.comissionados.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Comissões / Premiações</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-2">
+            {orcamento.comissionados.map((c) => (
+              <div key={c.id} className="flex items-center justify-between text-sm">
+                <span>
+                  {c.funcionario?.nome ?? c.nomeExterno}{" "}
+                  <span className="text-muted-foreground">({c.tipo === "INTERNA" ? "Interno" : "Externo"})</span>
+                </span>
+                <span className="font-medium">{formatPercentual(c.percentual)}</span>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>

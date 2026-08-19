@@ -98,10 +98,12 @@ model Funcionario {
   empresa Empresa  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
   usuario Usuario? @relation(fields: [usuarioId], references: [id])
 
-  orcamentosComoVendedor Orcamento[]                @relation("Vendedor")
-  ordensAtribuidas       OrdemProducaoResponsavel[]
-  oportunidades          Oportunidade[]
-  apontamentos           ApontamentoProducao[]
+  orcamentosComoVendedor  Orcamento[]                @relation("Vendedor")
+  orcamentosComoAtendente Orcamento[]                @relation("Atendente")
+  comissoesOrcamentos     OrcamentoComissionado[]
+  ordensAtribuidas        OrdemProducaoResponsavel[]
+  oportunidades           Oportunidade[]
+  apontamentos            ApontamentoProducao[]
 
   @@index([empresaId])
 }
@@ -109,16 +111,19 @@ model Funcionario {
 // ============ CLIENTES ============
 
 model Cliente {
-  id          String   @id @default(cuid())
-  empresaId   String
-  tipoPessoa  String // "FISICA" | "JURIDICA"
-  nome        String
-  documento   String // CPF ou CNPJ
-  email       String?
-  telefone    String?
-  observacoes String?
-  ativo       Boolean  @default(true)
-  criadoEm    DateTime @default(now())
+  id            String   @id @default(cuid())
+  empresaId     String
+  tipoPessoa    String // "FISICA" | "JURIDICA"
+  nome          String
+  documento     String // CPF ou CNPJ
+  email         String?
+  telefone      String?
+  celular       String?
+  classificacao Int? // 1 a 5 estrelas
+  origem        String? // "Carteira" | "Indicação" | "Site" | outro texto livre
+  observacoes   String?
+  ativo         Boolean  @default(true)
+  criadoEm      DateTime @default(now())
 
   empresa       Empresa           @relation(fields: [empresaId], references: [id], onDelete: Cascade)
   contatos      ClienteContato[]
@@ -158,6 +163,7 @@ model ClienteEndereco {
   cep         String?
 
   cliente Cliente @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  orcamentosEntrega Orcamento[]
 
   @@index([clienteId])
 }
@@ -365,12 +371,20 @@ model Orcamento {
   empresaId          String
   clienteId          String
   vendedorId         String
+  atendenteId        String?
+  enderecoEntregaId  String?
   numero             Int
   versao             Int             @default(1)
   orcamentoOrigemId  String?
   status             StatusOrcamento @default(RASCUNHO)
   validadeDias       Int             @default(15)
   observacoes        String?
+  trabalho           String?
+  logistica          String? // "Instalado" | "Retirada" | "Entrega" | outro texto livre
+  campanha           String?
+  formaPagamento     String?
+  condicoesPagamento String?
+  tipoFaturamento    String?
   margemLucro        Float
   impostoPercentual  Float
   comissaoPercentual Float
@@ -384,18 +398,38 @@ model Orcamento {
   atualizadoEm       DateTime        @updatedAt
   aprovadoEm         DateTime?
 
-  empresa       Empresa                 @relation(fields: [empresaId], references: [id], onDelete: Cascade)
-  cliente       Cliente                 @relation(fields: [clienteId], references: [id])
-  vendedor      Funcionario             @relation("Vendedor", fields: [vendedorId], references: [id])
-  itens         OrcamentoItem[]
-  ordemProducao OrdemProducao?
-  contasReceber ContaReceber[]
-  visualizacoes OrcamentoVisualizacao[]
+  empresa         Empresa                 @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  cliente         Cliente                 @relation(fields: [clienteId], references: [id])
+  vendedor        Funcionario             @relation("Vendedor", fields: [vendedorId], references: [id])
+  atendente       Funcionario?            @relation("Atendente", fields: [atendenteId], references: [id])
+  enderecoEntrega ClienteEndereco?        @relation(fields: [enderecoEntregaId], references: [id])
+  itens           OrcamentoItem[]
+  comissionados   OrcamentoComissionado[]
+  ordemProducao   OrdemProducao?
+  contasReceber   ContaReceber[]
+  visualizacoes   OrcamentoVisualizacao[]
 
   @@unique([empresaId, numero])
   @@index([empresaId, status])
   @@index([clienteId])
   @@index([vendedorId])
+  @@index([atendenteId])
+  @@index([enderecoEntregaId])
+}
+
+model OrcamentoComissionado {
+  id            String   @id @default(cuid())
+  orcamentoId   String
+  funcionarioId String?
+  nomeExterno   String?
+  tipo          String // "INTERNA" | "EXTERNA"
+  percentual    Float
+  criadoEm      DateTime @default(now())
+
+  orcamento   Orcamento    @relation(fields: [orcamentoId], references: [id], onDelete: Cascade)
+  funcionario Funcionario? @relation(fields: [funcionarioId], references: [id])
+
+  @@index([orcamentoId])
 }
 
 model OrcamentoVisualizacao {

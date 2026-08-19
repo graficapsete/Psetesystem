@@ -39,13 +39,24 @@ interface TemplateComposto {
   }[];
 }
 
+interface ClienteEnderecoResumo {
+  id: string;
+  logradouro: string;
+  numero: string | null;
+  bairro: string | null;
+  cidade: string;
+  uf: string;
+}
+
+const LOGISTICA_OPCOES = ["Instalado", "Entrega", "Retirada"];
+
 export function NovoOrcamentoClient({
   clientes,
   vendedores,
   templates,
   configPadrao,
 }: {
-  clientes: { id: string; nome: string }[];
+  clientes: { id: string; nome: string; enderecos: ClienteEnderecoResumo[] }[];
   vendedores: { id: string; nome: string; percentualComissao: number | null }[];
   templates: TemplateComposto[];
   configPadrao: {
@@ -63,18 +74,35 @@ export function NovoOrcamentoClient({
     defaultValues: {
       clienteId: "",
       vendedorId: "",
+      atendenteId: "",
+      enderecoEntregaId: "",
       validadeDias: 15,
       observacoes: "",
+      trabalho: "",
+      logistica: "",
+      campanha: "",
+      formaPagamento: "",
+      condicoesPagamento: "",
+      tipoFaturamento: "",
       margemLucro: configPadrao.margemLucro,
       impostoPercentual: configPadrao.impostoPercentual,
       comissaoPercentual: configPadrao.comissaoPercentual,
       overheadPercentual: configPadrao.overheadPercentual,
       descontoCentavos: 0,
       itens: [],
+      comissionados: [],
     },
   });
 
   const { fields, append, remove } = useFieldArray({ control: form.control, name: "itens" });
+  const {
+    fields: fieldsComissionados,
+    append: appendComissionado,
+    remove: removeComissionado,
+  } = useFieldArray({ control: form.control, name: "comissionados" });
+
+  const clienteIdSelecionado = useWatch({ control: form.control, name: "clienteId" });
+  const clienteSelecionado = clientes.find((c) => c.id === clienteIdSelecionado);
 
   const valoresItens = useWatch({ control: form.control, name: "itens" }) ?? [];
   const margemLucro = useWatch({ control: form.control, name: "margemLucro" });
@@ -160,14 +188,20 @@ export function NovoOrcamentoClient({
               <CardTitle>Dados gerais</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-3 gap-4">
                 <FormField
                   control={form.control}
                   name="clienteId"
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Cliente</FormLabel>
-                      <Select onValueChange={field.onChange} value={field.value}>
+                      <Select
+                        onValueChange={(v) => {
+                          field.onChange(v);
+                          form.setValue("enderecoEntregaId", "");
+                        }}
+                        value={field.value}
+                      >
                         <FormControl>
                           <SelectTrigger className="w-full">
                             <SelectValue placeholder="Selecione um cliente" />
@@ -195,6 +229,30 @@ export function NovoOrcamentoClient({
                         <FormControl>
                           <SelectTrigger className="w-full">
                             <SelectValue placeholder="Selecione um vendedor" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {vendedores.map((v) => (
+                            <SelectItem key={v.id} value={v.id}>
+                              {v.nome}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="atendenteId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Atendente</FormLabel>
+                      <Select onValueChange={field.onChange} value={field.value}>
+                        <FormControl>
+                          <SelectTrigger className="w-full">
+                            <SelectValue placeholder="Selecione (opcional)" />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
@@ -300,6 +358,250 @@ export function NovoOrcamentoClient({
                   </FormItem>
                 )}
               />
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Dados comerciais</CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-4">
+              <div className="grid grid-cols-3 gap-4">
+                <FormField
+                  control={form.control}
+                  name="trabalho"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Trabalho</FormLabel>
+                      <FormControl>
+                        <Input placeholder="Fachada, Adesivação..." {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="logistica"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Logística</FormLabel>
+                      <Select onValueChange={field.onChange} value={field.value}>
+                        <FormControl>
+                          <SelectTrigger className="w-full">
+                            <SelectValue placeholder="Selecione" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {LOGISTICA_OPCOES.map((op) => (
+                            <SelectItem key={op} value={op}>
+                              {op}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="campanha"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Campanha</FormLabel>
+                      <FormControl>
+                        <Input {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+
+              <FormField
+                control={form.control}
+                name="enderecoEntregaId"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Endereço de entrega</FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value} disabled={!clienteSelecionado}>
+                      <FormControl>
+                        <SelectTrigger className="w-full">
+                          <SelectValue
+                            placeholder={
+                              clienteSelecionado
+                                ? "Selecione um endereço do cliente (opcional)"
+                                : "Selecione o cliente primeiro"
+                            }
+                          />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {clienteSelecionado?.enderecos.map((e) => (
+                          <SelectItem key={e.id} value={e.id}>
+                            {e.logradouro}
+                            {e.numero ? `, ${e.numero}` : ""} — {e.cidade}/{e.uf}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <div className="grid grid-cols-3 gap-4">
+                <FormField
+                  control={form.control}
+                  name="formaPagamento"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Forma de pagamento</FormLabel>
+                      <FormControl>
+                        <Input placeholder="PIX, Boleto, Cartão..." {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="condicoesPagamento"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Condições de pagamento</FormLabel>
+                      <FormControl>
+                        <Input placeholder="50% | 50%, à vista..." {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="tipoFaturamento"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Faturamento</FormLabel>
+                      <FormControl>
+                        <Input placeholder="NF Serviços, NF Produto..." {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex-row items-center justify-between">
+              <CardTitle>Comissões / Premiações</CardTitle>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => appendComissionado({ tipo: "INTERNA", funcionarioId: "", nomeExterno: "", percentual: 0 })}
+              >
+                <Plus className="size-3.5" />
+                Incluir novo
+              </Button>
+            </CardHeader>
+            <CardContent className="grid gap-3">
+              {fieldsComissionados.length === 0 && (
+                <p className="text-muted-foreground text-sm">Nenhum comissionado adicionado.</p>
+              )}
+              {fieldsComissionados.map((fieldItem, index) => {
+                const tipo = form.watch(`comissionados.${index}.tipo`);
+                return (
+                  <div key={fieldItem.id} className="flex items-end gap-2 rounded-md border p-3">
+                    <FormField
+                      control={form.control}
+                      name={`comissionados.${index}.tipo`}
+                      render={({ field }) => (
+                        <FormItem className="w-32">
+                          <FormLabel className="text-xs">Tipo</FormLabel>
+                          <Select
+                            onValueChange={(v) => {
+                              field.onChange(v);
+                              form.setValue(`comissionados.${index}.funcionarioId`, "");
+                              form.setValue(`comissionados.${index}.nomeExterno`, "");
+                            }}
+                            value={field.value}
+                          >
+                            <FormControl>
+                              <SelectTrigger className="w-full">
+                                <SelectValue />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              <SelectItem value="INTERNA">Interno</SelectItem>
+                              <SelectItem value="EXTERNA">Externo</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </FormItem>
+                      )}
+                    />
+                    {tipo === "EXTERNA" ? (
+                      <FormField
+                        control={form.control}
+                        name={`comissionados.${index}.nomeExterno`}
+                        render={({ field }) => (
+                          <FormItem className="flex-1">
+                            <FormLabel className="text-xs">Nome</FormLabel>
+                            <FormControl>
+                              <Input placeholder="Nome do agente externo" {...field} />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    ) : (
+                      <FormField
+                        control={form.control}
+                        name={`comissionados.${index}.funcionarioId`}
+                        render={({ field }) => (
+                          <FormItem className="flex-1">
+                            <FormLabel className="text-xs">Funcionário</FormLabel>
+                            <Select onValueChange={field.onChange} value={field.value}>
+                              <FormControl>
+                                <SelectTrigger className="w-full">
+                                  <SelectValue placeholder="Selecione" />
+                                </SelectTrigger>
+                              </FormControl>
+                              <SelectContent>
+                                {vendedores.map((v) => (
+                                  <SelectItem key={v.id} value={v.id}>
+                                    {v.nome}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    )}
+                    <FormField
+                      control={form.control}
+                      name={`comissionados.${index}.percentual`}
+                      render={({ field }) => (
+                        <FormItem className="w-28">
+                          <FormLabel className="text-xs">Percentual</FormLabel>
+                          <FormControl>
+                            <PercentInput value={field.value} onChange={field.onChange} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <Button type="button" variant="ghost" size="icon" onClick={() => removeComissionado(index)}>
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </div>
+                );
+              })}
             </CardContent>
           </Card>
 

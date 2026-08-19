@@ -19,6 +19,9 @@ export default async function ClientesPage() {
         documento: c.documento,
         email: c.email,
         telefone: c.telefone,
+        celular: c.celular,
+        classificacao: c.classificacao,
+        origem: c.origem,
         observacoes: c.observacoes,
         ativo: c.ativo,
       }))}
