@@ -14,6 +14,7 @@ import {
   ClipboardList,
   Sliders,
   FileText,
+  Kanban,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { PapelUsuario } from "@/generated/prisma/enums";
@@ -38,6 +39,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/clientes", label: "Clientes", icon: Contact, papeis: ["ADMIN", "VENDEDOR"] },
       { href: "/orcamentos", label: "Orçamentos", icon: FileText, papeis: ["ADMIN", "VENDEDOR"] },
+      { href: "/pcp/quadro", label: "PCP", icon: Kanban, papeis: ["ADMIN", "PRODUCAO"] },
     ],
   },
   {

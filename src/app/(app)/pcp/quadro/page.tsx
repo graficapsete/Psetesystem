@@ -1,0 +1,46 @@
+import { redirect } from "next/navigation";
+import { getSessionContext } from "@/lib/auth/session";
+import { getQuadroPCP } from "@/server/services/pcp.service";
+import { PcpBoardClient } from "@/components/pcp/pcp-board-client";
+
+export default async function QuadroPCPPage() {
+  const session = await getSessionContext();
+  if (!session) redirect("/login");
+  if (!["ADMIN", "PRODUCAO"].includes(session.papel)) redirect("/dashboard");
+
+  const board = await getQuadroPCP(session.empresaId);
+  if (!board) {
+    return <p className="text-muted-foreground">Quadro de PCP não encontrado para esta empresa.</p>;
+  }
+
+  return (
+    <PcpBoardClient
+      initialData={{
+        id: board.id,
+        colunas: board.colunas.map((c) => ({
+          id: c.id,
+          nome: c.nome,
+          ordem: c.ordem,
+          cor: c.cor,
+          wipLimit: c.wipLimit,
+        })),
+        ordensProducao: board.ordensProducao.map((o) => ({
+          id: o.id,
+          numero: o.numero,
+          boardId: o.boardId,
+          colunaId: o.colunaId,
+          posicao: o.posicao,
+          prioridade: o.prioridade,
+          prazoEntrega: o.prazoEntrega ? o.prazoEntrega.toISOString() : null,
+          orcamento: {
+            totalCentavos: o.orcamento.totalCentavos,
+            cliente: { nome: o.orcamento.cliente.nome },
+          },
+          responsaveis: o.responsaveis.map((r) => ({
+            funcionario: { id: r.funcionario.id, nome: r.funcionario.nome },
+          })),
+        })),
+      }}
+    />
+  );
+}
