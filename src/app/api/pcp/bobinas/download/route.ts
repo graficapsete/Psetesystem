@@ -19,10 +19,14 @@ export async function GET(request: NextRequest) {
     }
 
     const archive = new ZipArchive({ zlib: { level: 6 } });
+    // Um arquivo referenciado no banco mas ausente em disco não pode derrubar a
+    // requisição — loga e segue empacotando o restante.
+    archive.on("error", (err) => console.error("Erro ao gerar zip de arquivos de arte:", err));
+    archive.on("warning", (err) => console.warn("Aviso ao gerar zip de arquivos de arte:", err));
     for (const arquivo of arquivos) {
       archive.file(arquivo.caminho, { name: arquivo.nomeNoZip });
     }
-    archive.finalize();
+    archive.finalize().catch((err) => console.error("Erro ao finalizar zip:", err));
 
     const webStream = Readable.toWeb(archive) as ReadableStream;
     return new NextResponse(webStream, {
