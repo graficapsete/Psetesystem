@@ -20,6 +20,8 @@ import {
   ArrowDownCircle,
   ArrowUpCircle,
   BarChart3,
+  UserPlus,
+  MessagesSquare,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { PapelUsuario } from "@/generated/prisma/enums";
@@ -104,6 +106,13 @@ const NAV_GROUPS: NavGroup[] = [
       { href: "/relatorios/vendas", label: "Vendas", icon: BarChart3, papeis: ["ADMIN", "VENDEDOR"] },
       { href: "/relatorios/producao", label: "Produção", icon: BarChart3, papeis: ["ADMIN", "PRODUCAO"] },
       { href: "/relatorios/precificacao", label: "Precificação", icon: BarChart3, papeis: ["ADMIN"] },
+    ],
+  },
+  {
+    label: "CRM",
+    items: [
+      { href: "/crm/pipeline", label: "Pipeline", icon: MessagesSquare, papeis: ["ADMIN", "VENDEDOR"] },
+      { href: "/crm/leads", label: "Leads", icon: UserPlus, papeis: ["ADMIN", "VENDEDOR"] },
     ],
   },
   {
