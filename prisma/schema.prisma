@@ -308,6 +308,8 @@ model Orcamento {
   subtotalCentavos   Int
   descontoCentavos   Int             @default(0)
   totalCentavos      Int
+  linkPublicoToken   String?         @unique
+  respondidoEm       DateTime?
   criadoEm           DateTime        @default(now())
   atualizadoEm       DateTime        @updatedAt
   aprovadoEm         DateTime?

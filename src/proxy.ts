@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE, EMPRESA_ATIVA_COOKIE, verifySessionToken } from "@/lib/auth/jwt";
 
-const PUBLIC_PATHS = ["/login"];
+const PUBLIC_PATHS = ["/login", "/orcamento/", "/api/publico/", "/api/webhooks/"];
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;

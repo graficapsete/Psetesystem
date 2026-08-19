@@ -1,3 +1,4 @@
+import { randomBytes } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { calcularItem, calcularAreaM2, validarTaxas } from "@/lib/pricing/engine";
 import { getConfiguracaoPrecificacao } from "@/server/services/precificacao.service";
@@ -207,5 +208,56 @@ export async function converterEmOrdemProducao(empresaId: string, orcamentoId: s
     });
 
     return ordemProducao;
+  });
+}
+
+export function getOrcamentoParaPdf(empresaId: string, id: string) {
+  return prisma.orcamento.findFirst({
+    where: { id, empresaId },
+    include: {
+      empresa: { select: { nomeFantasia: true, razaoSocial: true, cnpj: true, telefone: true, email: true } },
+      cliente: { select: { nome: true, documento: true } },
+      vendedor: { select: { nome: true } },
+      itens: true,
+    },
+  });
+}
+
+export async function gerarLinkPublico(empresaId: string, id: string): Promise<string> {
+  const orcamento = await prisma.orcamento.findFirst({ where: { id, empresaId } });
+  if (!orcamento) throw new Error("Orçamento não encontrado");
+  if (orcamento.linkPublicoToken) return orcamento.linkPublicoToken;
+
+  const token = randomBytes(24).toString("base64url");
+  await prisma.orcamento.update({ where: { id }, data: { linkPublicoToken: token } });
+  return token;
+}
+
+export function getOrcamentoPorTokenPublico(token: string) {
+  return prisma.orcamento.findUnique({
+    where: { linkPublicoToken: token },
+    include: {
+      empresa: { select: { nomeFantasia: true, razaoSocial: true, cnpj: true, telefone: true, email: true } },
+      cliente: { select: { nome: true, documento: true } },
+      vendedor: { select: { nome: true } },
+      itens: true,
+    },
+  });
+}
+
+export async function responderOrcamentoPublico(token: string, aprovado: boolean) {
+  const orcamento = await prisma.orcamento.findUnique({ where: { linkPublicoToken: token } });
+  if (!orcamento) throw new Error("Orçamento não encontrado");
+  if (orcamento.status !== "ENVIADO") {
+    throw new Error("Este orçamento não está mais aguardando aprovação");
+  }
+
+  return prisma.orcamento.update({
+    where: { id: orcamento.id },
+    data: {
+      status: aprovado ? "APROVADO" : "REJEITADO",
+      aprovadoEm: aprovado ? new Date() : orcamento.aprovadoEm,
+      respondidoEm: new Date(),
+    },
   });
 }

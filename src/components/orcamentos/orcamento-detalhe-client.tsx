@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft } from "lucide-react";
+import { useState } from "react";
+import { ArrowLeft, Download, Link2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
@@ -40,6 +41,26 @@ export function OrcamentoDetalheClient({ orcamento: inicial }: { orcamento: Orca
   const atualizarStatus = useAtualizarStatusOrcamento(orcamento.id);
   const converter = useConverterEmOrdemProducao(orcamento.id);
   const router = useRouter();
+  const [gerandoLink, setGerandoLink] = useState(false);
+
+  async function copiarLinkPublico() {
+    setGerandoLink(true);
+    try {
+      const res = await fetch(`/api/orcamentos/${orcamento.id}/link`, { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error ?? "Não foi possível gerar o link");
+        return;
+      }
+      const url = `${window.location.origin}/orcamento/${data.token}`;
+      await navigator.clipboard.writeText(url);
+      toast.success("Link copiado! Envie para o cliente aprovar online.");
+    } catch {
+      toast.error("Erro ao gerar o link");
+    } finally {
+      setGerandoLink(false);
+    }
+  }
 
   async function mudarStatus(status: "ENVIADO" | "APROVADO" | "REJEITADO") {
     try {
@@ -83,6 +104,16 @@ export function OrcamentoDetalheClient({ orcamento: inicial }: { orcamento: Orca
             </p>
           </div>
           <div className="flex gap-2">
+            <Button variant="outline" size="icon" asChild title="Baixar PDF">
+              <a href={`/api/orcamentos/${orcamento.id}/pdf`} target="_blank" rel="noopener noreferrer">
+                <Download className="size-4" />
+              </a>
+            </Button>
+            {(orcamento.status === "ENVIADO" || orcamento.status === "APROVADO") && (
+              <Button variant="outline" size="icon" disabled={gerandoLink} onClick={copiarLinkPublico} title="Copiar link para o cliente">
+                <Link2 className="size-4" />
+              </Button>
+            )}
             {orcamento.status === "RASCUNHO" && (
               <Button disabled={atualizarStatus.isPending} onClick={() => mudarStatus("ENVIADO")}>
                 Enviar ao cliente
