@@ -1,0 +1,36 @@
+import { redirect } from "next/navigation";
+import { getSessionContext } from "@/lib/auth/session";
+import { listClientes } from "@/server/services/clientes.service";
+import { listFuncionariosAtivos } from "@/server/services/funcionarios.service";
+import {
+  listProdutoTemplatesComComposicao,
+  getConfiguracaoPrecificacao,
+} from "@/server/services/precificacao.service";
+import { NovoOrcamentoClient } from "@/components/orcamentos/novo-orcamento-client";
+
+export default async function NovoOrcamentoPage() {
+  const session = await getSessionContext();
+  if (!session) redirect("/login");
+  if (!["ADMIN", "VENDEDOR"].includes(session.papel)) redirect("/dashboard");
+
+  const [clientes, vendedores, templates, config] = await Promise.all([
+    listClientes(session.empresaId),
+    listFuncionariosAtivos(session.empresaId),
+    listProdutoTemplatesComComposicao(session.empresaId),
+    getConfiguracaoPrecificacao(session.empresaId),
+  ]);
+
+  return (
+    <NovoOrcamentoClient
+      clientes={clientes.filter((c) => c.ativo).map((c) => ({ id: c.id, nome: c.nome }))}
+      vendedores={vendedores}
+      templates={templates}
+      configPadrao={{
+        margemLucro: config.margemLucroPadrao,
+        impostoPercentual: config.impostoPercentualPadrao,
+        comissaoPercentual: config.comissaoVendedorPadrao,
+        overheadPercentual: config.overheadPercentual,
+      }}
+    />
+  );
+}

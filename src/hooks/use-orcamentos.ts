@@ -1,0 +1,106 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { OrcamentoInput } from "@/lib/validators/orcamento.schema";
+
+export interface OrcamentoListItem {
+  id: string;
+  numero: number;
+  versao: number;
+  status: string;
+  totalCentavos: number;
+  criadoEm: string;
+  cliente: { nome: string };
+  vendedor: { nome: string };
+}
+
+export interface OrcamentoItemDetalhe {
+  id: string;
+  descricao: string;
+  quantidade: number;
+  largura: number | null;
+  altura: number | null;
+  areaM2: number | null;
+  custoMateriaisCentavos: number;
+  custoMaoDeObraCentavos: number;
+  custoMaquinaCentavos: number;
+  custoTotalCentavos: number;
+  precoUnitarioCentavos: number;
+  precoTotalCentavos: number;
+  produtoTemplate: { nome: string; unidadeBase: string } | null;
+}
+
+export interface OrcamentoDetalhe extends OrcamentoListItem {
+  observacoes: string | null;
+  validadeDias: number;
+  margemLucro: number;
+  impostoPercentual: number;
+  comissaoPercentual: number;
+  subtotalCentavos: number;
+  descontoCentavos: number;
+  cliente: { id: string; nome: string; documento: string };
+  vendedor: { id: string; nome: string };
+  itens: OrcamentoItemDetalhe[];
+  ordemProducao: { id: string; numero: number } | null;
+}
+
+async function fetchJson<T>(input: RequestInfo, init?: RequestInit): Promise<T> {
+  const res = await fetch(input, init);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error ?? "Erro inesperado");
+  return data as T;
+}
+
+export function useOrcamentos() {
+  return useQuery({
+    queryKey: ["orcamentos"],
+    queryFn: () => fetchJson<OrcamentoListItem[]>("/api/orcamentos"),
+  });
+}
+
+export function useOrcamento(id: string) {
+  return useQuery({
+    queryKey: ["orcamentos", id],
+    queryFn: () => fetchJson<OrcamentoDetalhe>(`/api/orcamentos/${id}`),
+  });
+}
+
+export function useCreateOrcamento() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data: OrcamentoInput) =>
+      fetchJson<{ id: string }>("/api/orcamentos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["orcamentos"] }),
+  });
+}
+
+export function useAtualizarStatusOrcamento(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (status: "ENVIADO" | "APROVADO" | "REJEITADO") =>
+      fetchJson(`/api/orcamentos/${id}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["orcamentos"] });
+      qc.invalidateQueries({ queryKey: ["orcamentos", id] });
+    },
+  });
+}
+
+export function useConverterEmOrdemProducao(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => fetchJson<{ id: string; numero: number }>(`/api/orcamentos/${id}/converter`, { method: "POST" }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["orcamentos"] });
+      qc.invalidateQueries({ queryKey: ["orcamentos", id] });
+    },
+  });
+}

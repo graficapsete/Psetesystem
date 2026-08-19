@@ -185,6 +185,17 @@ export function getProdutoTemplate(empresaId: string, id: string) {
   });
 }
 
+export function listProdutoTemplatesComComposicao(empresaId: string) {
+  return prisma.produtoTemplate.findMany({
+    where: { empresaId, ativo: true },
+    include: {
+      composicaoInsumos: { include: { insumo: true } },
+      composicaoServicos: { include: { servico: { include: { maquina: true } } } },
+    },
+    orderBy: { nome: "asc" },
+  });
+}
+
 export function createProdutoTemplate(empresaId: string, data: ProdutoTemplateInput) {
   return prisma.produtoTemplate.create({
     data: {

@@ -11,6 +11,14 @@ export function listFuncionarios(empresaId: string) {
   });
 }
 
+export function listFuncionariosAtivos(empresaId: string) {
+  return prisma.funcionario.findMany({
+    where: { empresaId, ativo: true },
+    select: { id: true, nome: true, percentualComissao: true },
+    orderBy: { nome: "asc" },
+  });
+}
+
 export async function createFuncionario(empresaId: string, data: FuncionarioInput) {
   return prisma.$transaction(async (tx) => {
     let usuarioId: string | undefined;

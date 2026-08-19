@@ -1,0 +1,198 @@
+import { prisma } from "@/lib/prisma";
+import { calcularItem, calcularAreaM2, validarTaxas } from "@/lib/pricing/engine";
+import { getConfiguracaoPrecificacao } from "@/server/services/precificacao.service";
+import type { OrcamentoInput } from "@/lib/validators/orcamento.schema";
+import type { UnidadeReferenciaServico } from "@/lib/pricing/types";
+
+export function listOrcamentos(empresaId: string) {
+  return prisma.orcamento.findMany({
+    where: { empresaId },
+    include: {
+      cliente: { select: { nome: true } },
+      vendedor: { select: { nome: true } },
+    },
+    orderBy: { numero: "desc" },
+  });
+}
+
+export function getOrcamento(empresaId: string, id: string) {
+  return prisma.orcamento.findFirst({
+    where: { id, empresaId },
+    include: {
+      cliente: { select: { id: true, nome: true, documento: true } },
+      vendedor: { select: { id: true, nome: true } },
+      itens: { include: { produtoTemplate: { select: { nome: true, unidadeBase: true } } } },
+      ordemProducao: { select: { id: true, numero: true } },
+    },
+  });
+}
+
+async function proximoNumeroOrcamento(empresaId: string): Promise<number> {
+  const ultimo = await prisma.orcamento.findFirst({
+    where: { empresaId },
+    orderBy: { numero: "desc" },
+    select: { numero: true },
+  });
+  return (ultimo?.numero ?? 0) + 1;
+}
+
+/**
+ * Cria o orçamento recalculando cada item a partir do template + composição
+ * usando o motor de precificação (lib/pricing/engine.ts) — nunca confia em
+ * preços vindos do cliente.
+ */
+export async function createOrcamento(empresaId: string, data: OrcamentoInput) {
+  const config = {
+    margemLucro: data.margemLucro,
+    impostoPercentual: data.impostoPercentual,
+    comissaoVendedor: data.comissaoPercentual,
+    overheadPercentual: (await getConfiguracaoPrecificacao(empresaId)).overheadPercentual,
+  };
+  const { valido, mensagem } = validarTaxas(config);
+  if (!valido) throw new Error(mensagem);
+
+  const itensCalculados = await Promise.all(
+    data.itens.map(async (item) => {
+      const template = await prisma.produtoTemplate.findFirst({
+        where: { id: item.produtoTemplateId, empresaId },
+        include: {
+          composicaoInsumos: { include: { insumo: true } },
+          composicaoServicos: { include: { servico: { include: { maquina: true } } } },
+        },
+      });
+      if (!template) throw new Error("Template de produto não encontrado");
+
+      const areaM2 =
+        template.unidadeBase === "M2" && item.largura && item.altura
+          ? calcularAreaM2(item.largura, item.altura, item.quantidade)
+          : null;
+      const quantidadeUnidadeBase = areaM2 ?? item.quantidade;
+
+      const resultado = calcularItem({
+        composicaoInsumos: template.composicaoInsumos.map((ci) => ({
+          quantidadePorUnidadeBase: ci.quantidadePorUnidadeBase,
+          insumo: {
+            custoUnitarioCentavos: ci.insumo.custoUnitarioCentavos,
+            percentualPerda: ci.insumo.percentualPerda,
+          },
+        })),
+        composicaoServicos: template.composicaoServicos.map((cs) => ({
+          quantidadePorUnidadeBase: cs.quantidadePorUnidadeBase,
+          servico: {
+            custoMaoDeObraHoraCentavos: cs.servico.custoMaoDeObraHoraCentavos,
+            unidadeReferencia: cs.servico.unidadeReferencia as UnidadeReferenciaServico,
+            maquina: cs.servico.maquina
+              ? { custoHoraCalculadoCentavos: cs.servico.maquina.custoHoraCalculadoCentavos }
+              : null,
+          },
+        })),
+        quantidadeUnidadeBase,
+        config,
+      });
+
+      return {
+        produtoTemplateId: template.id,
+        descricao: item.descricao,
+        quantidade: item.quantidade,
+        largura: item.largura ?? null,
+        altura: item.altura ?? null,
+        areaM2,
+        custoMateriaisCentavos: resultado.custoMateriaisCentavos,
+        custoMaoDeObraCentavos: resultado.custoMaoDeObraCentavos,
+        custoMaquinaCentavos: resultado.custoMaquinaCentavos,
+        custoTotalCentavos: resultado.custoTotalCentavos,
+        precoUnitarioCentavos: Math.round(resultado.precoTotalCentavos / item.quantidade),
+        precoTotalCentavos: resultado.precoTotalCentavos,
+      };
+    }),
+  );
+
+  const subtotalCentavos = itensCalculados.reduce((soma, i) => soma + i.precoTotalCentavos, 0);
+  const totalCentavos = Math.max(0, subtotalCentavos - data.descontoCentavos);
+  const numero = await proximoNumeroOrcamento(empresaId);
+
+  return prisma.orcamento.create({
+    data: {
+      empresaId,
+      clienteId: data.clienteId,
+      vendedorId: data.vendedorId,
+      numero,
+      validadeDias: data.validadeDias,
+      observacoes: data.observacoes || null,
+      margemLucro: data.margemLucro,
+      impostoPercentual: data.impostoPercentual,
+      comissaoPercentual: data.comissaoPercentual,
+      subtotalCentavos,
+      descontoCentavos: data.descontoCentavos,
+      totalCentavos,
+      itens: { create: itensCalculados },
+    },
+    include: { itens: true },
+  });
+}
+
+const TRANSICOES: Record<string, string[]> = {
+  RASCUNHO: ["ENVIADO"],
+  ENVIADO: ["APROVADO", "REJEITADO"],
+  APROVADO: ["CONVERTIDO"],
+};
+
+export async function atualizarStatusOrcamento(empresaId: string, id: string, novoStatus: string) {
+  const orcamento = await prisma.orcamento.findFirst({ where: { id, empresaId } });
+  if (!orcamento) throw new Error("Orçamento não encontrado");
+
+  const permitido = TRANSICOES[orcamento.status]?.includes(novoStatus);
+  if (!permitido) {
+    throw new Error(`Não é possível mudar de ${orcamento.status} para ${novoStatus}`);
+  }
+
+  return prisma.orcamento.update({
+    where: { id },
+    data: {
+      status: novoStatus as never,
+      aprovadoEm: novoStatus === "APROVADO" ? new Date() : orcamento.aprovadoEm,
+    },
+  });
+}
+
+/**
+ * Converte um orçamento aprovado em Ordem de Produção, colocando-a na
+ * primeira coluna do quadro Kanban de PCP da empresa (provisionado
+ * automaticamente na criação da empresa).
+ */
+export async function converterEmOrdemProducao(empresaId: string, orcamentoId: string) {
+  return prisma.$transaction(async (tx) => {
+    const orcamento = await tx.orcamento.findFirst({ where: { id: orcamentoId, empresaId } });
+    if (!orcamento) throw new Error("Orçamento não encontrado");
+    if (orcamento.status !== "APROVADO") throw new Error("Só é possível converter orçamentos aprovados");
+
+    const board = await tx.kanbanBoard.findFirst({
+      where: { empresaId, tipo: "PCP" },
+      include: { colunas: { orderBy: { ordem: "asc" }, take: 1 } },
+    });
+    if (!board || board.colunas.length === 0) {
+      throw new Error("Quadro de PCP não encontrado para esta empresa");
+    }
+
+    const ultima = await tx.ordemProducao.findFirst({
+      where: { empresaId },
+      orderBy: { numero: "desc" },
+      select: { numero: true },
+    });
+    const numero = (ultima?.numero ?? 0) + 1;
+
+    const ordemProducao = await tx.ordemProducao.create({
+      data: {
+        empresaId,
+        orcamentoId,
+        boardId: board.id,
+        colunaId: board.colunas[0].id,
+        numero,
+      },
+    });
+
+    await tx.orcamento.update({ where: { id: orcamentoId }, data: { status: "CONVERTIDO" } });
+
+    return ordemProducao;
+  });
+}
