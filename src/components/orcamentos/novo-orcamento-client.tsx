@@ -16,9 +16,10 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { orcamentoSchema, type OrcamentoInput } from "@/lib/validators/orcamento.schema";
 import { useCreateOrcamento } from "@/hooks/use-orcamentos";
 import { CurrencyInput, PercentInput } from "@/components/precificacao/currency-input";
-import { calcularItem, calcularAreaM2 } from "@/lib/pricing/engine";
+import { calcularItem, calcularAreaM2, taxaTotalPercentual } from "@/lib/pricing/engine";
 import type { UnidadeReferenciaServico } from "@/lib/pricing/types";
-import { formatCentavos } from "@/lib/utils";
+import { formatCentavos, formatPercentual, cn } from "@/lib/utils";
+import { AlertTriangle } from "lucide-react";
 
 interface TemplateComposto {
   id: string;
@@ -67,6 +68,7 @@ export function NovoOrcamentoClient({
       margemLucro: configPadrao.margemLucro,
       impostoPercentual: configPadrao.impostoPercentual,
       comissaoPercentual: configPadrao.comissaoPercentual,
+      overheadPercentual: configPadrao.overheadPercentual,
       descontoCentavos: 0,
       itens: [],
     },
@@ -78,17 +80,21 @@ export function NovoOrcamentoClient({
   const margemLucro = useWatch({ control: form.control, name: "margemLucro" });
   const impostoPercentual = useWatch({ control: form.control, name: "impostoPercentual" });
   const comissaoPercentual = useWatch({ control: form.control, name: "comissaoPercentual" });
+  const overheadPercentual = useWatch({ control: form.control, name: "overheadPercentual" });
   const descontoCentavos = useWatch({ control: form.control, name: "descontoCentavos" });
 
   const config = useMemo(
     () => ({
-      margemLucro,
-      impostoPercentual,
-      comissaoVendedor: comissaoPercentual,
-      overheadPercentual: configPadrao.overheadPercentual,
+      margemLucro: margemLucro || 0,
+      impostoPercentual: impostoPercentual || 0,
+      comissaoVendedor: comissaoPercentual || 0,
+      overheadPercentual: overheadPercentual || 0,
     }),
-    [margemLucro, impostoPercentual, comissaoPercentual, configPadrao.overheadPercentual],
+    [margemLucro, impostoPercentual, comissaoPercentual, overheadPercentual],
   );
+
+  const taxaTotal = taxaTotalPercentual(config);
+  const taxaInvalida = taxaTotal >= 1;
 
   const resultadosItens = useMemo(() => {
     return valoresItens.map((item) => {
@@ -119,6 +125,14 @@ export function NovoOrcamentoClient({
 
   const subtotalCentavos = resultadosItens.reduce((soma, r) => soma + (r?.precoTotalCentavos ?? 0), 0);
   const totalCentavos = Math.max(0, subtotalCentavos - (descontoCentavos || 0));
+
+  const custoTotalOrcamento = resultadosItens.reduce((soma, r) => soma + (r?.custoTotalCentavos ?? 0), 0);
+  // Comissão e imposto "reais" incidem sobre o que efetivamente será faturado
+  // (totalCentavos, já líquido do desconto) — não sobre o subtotal teórico.
+  const comissaoRealCentavos = Math.round(totalCentavos * (comissaoPercentual || 0));
+  const impostoRealCentavos = Math.round(totalCentavos * (impostoPercentual || 0));
+  const lucroLiquidoRealCentavos = totalCentavos - custoTotalOrcamento - comissaoRealCentavos - impostoRealCentavos;
+  const margemLiquidaRealPercentual = totalCentavos > 0 ? lucroLiquidoRealCentavos / totalCentavos : 0;
 
   async function onSubmit(values: OrcamentoInput) {
     try {
@@ -197,7 +211,7 @@ export function NovoOrcamentoClient({
                 />
               </div>
 
-              <div className="grid grid-cols-4 gap-4">
+              <div className="grid grid-cols-5 gap-4">
                 <FormField
                   control={form.control}
                   name="margemLucro"
@@ -239,6 +253,19 @@ export function NovoOrcamentoClient({
                 />
                 <FormField
                   control={form.control}
+                  name="overheadPercentual"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Overhead (%)</FormLabel>
+                      <FormControl>
+                        <PercentInput value={field.value} onChange={field.onChange} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
                   name="validadeDias"
                   render={({ field }) => (
                     <FormItem>
@@ -251,6 +278,14 @@ export function NovoOrcamentoClient({
                   )}
                 />
               </div>
+
+              {taxaInvalida && (
+                <div className="text-destructive flex items-center gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm">
+                  <AlertTriangle className="size-4 shrink-0" />
+                  Margem + imposto + comissão somam {formatPercentual(taxaTotal)} — precisa ser menor que 100% para
+                  o preço poder ser calculado.
+                </div>
+              )}
 
               <FormField
                 control={form.control}
@@ -414,11 +449,49 @@ export function NovoOrcamentoClient({
                     </div>
 
                     {resultado && (
-                      <div className="bg-muted/40 flex items-center justify-between rounded-md px-3 py-2 text-sm">
-                        <span className="text-muted-foreground">
-                          Custo: {formatCentavos(resultado.custoTotalCentavos)}
-                        </span>
-                        <span className="font-medium">Preço: {formatCentavos(resultado.precoTotalCentavos)}</span>
+                      <div className="bg-muted/40 grid gap-2 rounded-md px-3 py-2 text-sm">
+                        <div className="grid grid-cols-4 gap-2 text-xs">
+                          <div>
+                            <div className="text-muted-foreground">Materiais</div>
+                            <div className="font-medium">{formatCentavos(resultado.custoMateriaisCentavos)}</div>
+                          </div>
+                          <div>
+                            <div className="text-muted-foreground">Mão de obra</div>
+                            <div className="font-medium">{formatCentavos(resultado.custoMaoDeObraCentavos)}</div>
+                          </div>
+                          <div>
+                            <div className="text-muted-foreground">Máquina</div>
+                            <div className="font-medium">{formatCentavos(resultado.custoMaquinaCentavos)}</div>
+                          </div>
+                          <div>
+                            <div className="text-muted-foreground">Overhead</div>
+                            <div className="font-medium">{formatCentavos(resultado.overheadCentavos)}</div>
+                          </div>
+                        </div>
+                        <Separator />
+                        <div className="grid grid-cols-4 gap-2 text-xs">
+                          <div>
+                            <div className="text-muted-foreground">Lucro</div>
+                            <div className="font-medium">{formatCentavos(resultado.lucroCentavos)}</div>
+                          </div>
+                          <div>
+                            <div className="text-muted-foreground">Imposto</div>
+                            <div className="font-medium">{formatCentavos(resultado.impostoCentavos)}</div>
+                          </div>
+                          <div>
+                            <div className="text-muted-foreground">Comissão</div>
+                            <div className="font-medium">{formatCentavos(resultado.comissaoCentavos)}</div>
+                          </div>
+                          <div>
+                            <div className="text-muted-foreground">Custo total</div>
+                            <div className="font-medium">{formatCentavos(resultado.custoTotalCentavos)}</div>
+                          </div>
+                        </div>
+                        <Separator />
+                        <div className="flex items-center justify-between">
+                          <span className="text-muted-foreground text-xs">Preço final do item</span>
+                          <span className="font-semibold">{formatCentavos(resultado.precoTotalCentavos)}</span>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -456,8 +529,66 @@ export function NovoOrcamentoClient({
                 <span>Total</span>
                 <span>{formatCentavos(totalCentavos)}</span>
               </div>
+
+              <Separator />
+              <div className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+                Margem real final
+              </div>
+              <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Custo total</span>
+                  <span>{formatCentavos(custoTotalOrcamento)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Comissão</span>
+                  <span>{formatCentavos(comissaoRealCentavos)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Imposto</span>
+                  <span>{formatCentavos(impostoRealCentavos)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Margem planejada</span>
+                  <span>{formatPercentual(margemLucro || 0)}</span>
+                </div>
+              </div>
+              <div
+                className={cn(
+                  "flex items-center justify-between rounded-md border p-3",
+                  lucroLiquidoRealCentavos < 0
+                    ? "border-destructive/30 bg-destructive/5"
+                    : (descontoCentavos || 0) > 0
+                      ? "border-amber-500/30 bg-amber-500/5"
+                      : "bg-muted/40",
+                )}
+              >
+                <div>
+                  <div className="text-xs font-medium">Lucro líquido real</div>
+                  <div className="text-muted-foreground text-xs">
+                    já considerando desconto, imposto e comissão
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div
+                    className={cn(
+                      "font-semibold",
+                      lucroLiquidoRealCentavos < 0 && "text-destructive",
+                    )}
+                  >
+                    {formatCentavos(lucroLiquidoRealCentavos)}
+                  </div>
+                  <div className="text-xs">{formatPercentual(margemLiquidaRealPercentual)}</div>
+                </div>
+              </div>
+              {(descontoCentavos || 0) > 0 && Math.abs(margemLiquidaRealPercentual - (margemLucro || 0)) > 0.001 && (
+                <p className="text-muted-foreground text-xs">
+                  O desconto está reduzindo a margem planejada de {formatPercentual(margemLucro || 0)} para{" "}
+                  {formatPercentual(margemLiquidaRealPercentual)} de margem real.
+                </p>
+              )}
+
               <div>
-                <Button type="submit" disabled={criar.isPending || fields.length === 0}>
+                <Button type="submit" disabled={criar.isPending || fields.length === 0 || taxaInvalida}>
                   {criar.isPending ? "Salvando..." : "Salvar orçamento"}
                 </Button>
               </div>

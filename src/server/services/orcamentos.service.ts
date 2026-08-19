@@ -1,7 +1,6 @@
 import { randomBytes } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { calcularItem, calcularAreaM2, validarTaxas } from "@/lib/pricing/engine";
-import { getConfiguracaoPrecificacao } from "@/server/services/precificacao.service";
 import type { OrcamentoInput } from "@/lib/validators/orcamento.schema";
 import type { UnidadeReferenciaServico } from "@/lib/pricing/types";
 
@@ -49,7 +48,7 @@ export async function createOrcamento(empresaId: string, data: OrcamentoInput) {
     margemLucro: data.margemLucro,
     impostoPercentual: data.impostoPercentual,
     comissaoVendedor: data.comissaoPercentual,
-    overheadPercentual: (await getConfiguracaoPrecificacao(empresaId)).overheadPercentual,
+    overheadPercentual: data.overheadPercentual,
   };
   const { valido, mensagem } = validarTaxas(config);
   if (!valido) throw new Error(mensagem);
@@ -125,6 +124,7 @@ export async function createOrcamento(empresaId: string, data: OrcamentoInput) {
       margemLucro: data.margemLucro,
       impostoPercentual: data.impostoPercentual,
       comissaoPercentual: data.comissaoPercentual,
+      overheadPercentual: data.overheadPercentual,
       subtotalCentavos,
       descontoCentavos: data.descontoCentavos,
       totalCentavos,
@@ -235,6 +235,12 @@ export async function gerarLinkPublico(empresaId: string, id: string): Promise<s
   return token;
 }
 
+/**
+ * Usado pelas rotas públicas (página de aprovação, PDF e JSON do link público) —
+ * por isso os itens usam `select` explícito, nunca `include: true`, para que
+ * campos internos de custo (custoMateriaisCentavos etc.) jamais cheguem a um
+ * cliente anônimo que só possui o link, mesmo que a UI não os exiba.
+ */
 export function getOrcamentoPorTokenPublico(token: string) {
   return prisma.orcamento.findUnique({
     where: { linkPublicoToken: token },
@@ -242,7 +248,18 @@ export function getOrcamentoPorTokenPublico(token: string) {
       empresa: { select: { nomeFantasia: true, razaoSocial: true, cnpj: true, telefone: true, email: true } },
       cliente: { select: { nome: true, documento: true } },
       vendedor: { select: { nome: true } },
-      itens: true,
+      itens: {
+        select: {
+          id: true,
+          descricao: true,
+          quantidade: true,
+          largura: true,
+          altura: true,
+          areaM2: true,
+          precoUnitarioCentavos: true,
+          precoTotalCentavos: true,
+        },
+      },
     },
   });
 }

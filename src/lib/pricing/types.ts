@@ -46,8 +46,14 @@ export interface ResultadoCalculoItem {
   custoMaoDeObraCentavos: number;
   custoMaquinaCentavos: number;
   custoDiretoCentavos: number;
+  /** Rateio de custo fixo (overheadPercentual sobre o custo direto) — já incluído no custoTotalCentavos. */
+  overheadCentavos: number;
   custoTotalCentavos: number;
   precoTotalCentavos: number;
+  /** Valor em R$ (centavos) de cada taxa, calculado sobre precoTotalCentavos — custoTotal + estes 3 = precoTotal. */
+  lucroCentavos: number;
+  impostoCentavos: number;
+  comissaoCentavos: number;
 }
 
 export interface MaquinaCustoHoraInput {

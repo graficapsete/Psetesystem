@@ -18,7 +18,8 @@ import {
   useOrcamento,
   type OrcamentoDetalhe,
 } from "@/hooks/use-orcamentos";
-import { formatCentavos } from "@/lib/utils";
+import { formatCentavos, formatPercentual, cn } from "@/lib/utils";
+import { decomporItemPersistido } from "@/lib/pricing/engine";
 
 const STATUS_LABEL: Record<string, string> = {
   RASCUNHO: "Rascunho",
@@ -82,6 +83,26 @@ export function OrcamentoDetalheClient({ orcamento: inicial }: { orcamento: Orca
       toast.error(error instanceof Error ? error.message : "Erro inesperado");
     }
   }
+
+  const itensComBreakdown = orcamento.itens.map((item) => ({
+    item,
+    breakdown: decomporItemPersistido(item, {
+      margemLucro: orcamento.margemLucro,
+      impostoPercentual: orcamento.impostoPercentual,
+    }),
+  }));
+
+  const custoTotalOrcamento = orcamento.itens.reduce((soma, i) => soma + i.custoTotalCentavos, 0);
+  // Comissão e imposto "reais" incidem sobre o que foi de fato faturado
+  // (totalCentavos, já líquido do desconto concedido) — não sobre o subtotal teórico
+  // usado para calcular o preço de cada item.
+  const comissaoRealCentavos = Math.round(orcamento.totalCentavos * orcamento.comissaoPercentual);
+  const impostoRealCentavos = Math.round(orcamento.totalCentavos * orcamento.impostoPercentual);
+  const lucroLiquidoRealCentavos =
+    orcamento.totalCentavos - custoTotalOrcamento - comissaoRealCentavos - impostoRealCentavos;
+  const margemLiquidaRealPercentual =
+    orcamento.totalCentavos > 0 ? lucroLiquidoRealCentavos / orcamento.totalCentavos : 0;
+  const houveDesconto = orcamento.descontoCentavos > 0;
 
   return (
     <div className="grid gap-4">
@@ -216,6 +237,125 @@ export function OrcamentoDetalheClient({ orcamento: inicial }: { orcamento: Orca
               <span>{formatCentavos(orcamento.totalCentavos)}</span>
             </div>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Detalhamento de custos por item</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Descrição</TableHead>
+                <TableHead>Materiais</TableHead>
+                <TableHead>Mão de obra</TableHead>
+                <TableHead>Máquina</TableHead>
+                <TableHead>Overhead</TableHead>
+                <TableHead>Custo total</TableHead>
+                <TableHead>Lucro</TableHead>
+                <TableHead>Imposto</TableHead>
+                <TableHead>Comissão</TableHead>
+                <TableHead>Preço final</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {itensComBreakdown.map(({ item, breakdown }) => (
+                <TableRow key={item.id}>
+                  <TableCell className="font-medium">{item.descricao}</TableCell>
+                  <TableCell>{formatCentavos(item.custoMateriaisCentavos)}</TableCell>
+                  <TableCell>{formatCentavos(item.custoMaoDeObraCentavos)}</TableCell>
+                  <TableCell>{formatCentavos(item.custoMaquinaCentavos)}</TableCell>
+                  <TableCell>{formatCentavos(breakdown.overheadCentavos)}</TableCell>
+                  <TableCell className="font-medium">{formatCentavos(item.custoTotalCentavos)}</TableCell>
+                  <TableCell>{formatCentavos(breakdown.lucroCentavos)}</TableCell>
+                  <TableCell>{formatCentavos(breakdown.impostoCentavos)}</TableCell>
+                  <TableCell>{formatCentavos(breakdown.comissaoCentavos)}</TableCell>
+                  <TableCell className="font-medium">{formatCentavos(item.precoTotalCentavos)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Precificação e margem</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-4">
+          <div className="grid grid-cols-4 gap-3 text-sm">
+            <div>
+              <div className="text-muted-foreground text-xs">Margem planejada</div>
+              <div className="font-medium">{formatPercentual(orcamento.margemLucro)}</div>
+            </div>
+            <div>
+              <div className="text-muted-foreground text-xs">Imposto</div>
+              <div className="font-medium">{formatPercentual(orcamento.impostoPercentual)}</div>
+            </div>
+            <div>
+              <div className="text-muted-foreground text-xs">Comissão</div>
+              <div className="font-medium">{formatPercentual(orcamento.comissaoPercentual)}</div>
+            </div>
+            <div>
+              <div className="text-muted-foreground text-xs">Overhead</div>
+              <div className="font-medium">{formatPercentual(orcamento.overheadPercentual)}</div>
+            </div>
+          </div>
+
+          <Separator />
+
+          <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-4">
+            <div className="flex justify-between sm:block">
+              <span className="text-muted-foreground">Custo total</span>
+              <span className="sm:block sm:font-medium">{formatCentavos(custoTotalOrcamento)}</span>
+            </div>
+            <div className="flex justify-between sm:block">
+              <span className="text-muted-foreground">Comissão (R$)</span>
+              <span className="sm:block sm:font-medium">{formatCentavos(comissaoRealCentavos)}</span>
+            </div>
+            <div className="flex justify-between sm:block">
+              <span className="text-muted-foreground">Imposto (R$)</span>
+              <span className="sm:block sm:font-medium">{formatCentavos(impostoRealCentavos)}</span>
+            </div>
+            <div className="flex justify-between sm:block">
+              <span className="text-muted-foreground">Faturamento (após desconto)</span>
+              <span className="sm:block sm:font-medium">{formatCentavos(orcamento.totalCentavos)}</span>
+            </div>
+          </div>
+
+          <div
+            className={cn(
+              "flex items-center justify-between rounded-md border p-4",
+              lucroLiquidoRealCentavos < 0
+                ? "border-destructive/30 bg-destructive/5"
+                : houveDesconto
+                  ? "border-amber-500/30 bg-amber-500/5"
+                  : "bg-muted/40",
+            )}
+          >
+            <div>
+              <div className="text-sm font-medium">Margem líquida real final</div>
+              <div className="text-muted-foreground text-xs">
+                Lucro após custo, imposto e comissão{houveDesconto && " — já refletindo o desconto concedido"}
+              </div>
+            </div>
+            <div className="text-right">
+              <div className={cn("text-lg font-semibold", lucroLiquidoRealCentavos < 0 && "text-destructive")}>
+                {formatCentavos(lucroLiquidoRealCentavos)}
+              </div>
+              <div className="text-sm">{formatPercentual(margemLiquidaRealPercentual)}</div>
+            </div>
+          </div>
+
+          {houveDesconto && Math.abs(margemLiquidaRealPercentual - orcamento.margemLucro) > 0.001 && (
+            <p className="text-muted-foreground text-xs">
+              O desconto de {formatCentavos(orcamento.descontoCentavos)} reduziu a margem planejada de{" "}
+              {formatPercentual(orcamento.margemLucro)} para {formatPercentual(margemLiquidaRealPercentual)} de
+              margem real.
+            </p>
+          )}
         </CardContent>
       </Card>
 

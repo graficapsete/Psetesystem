@@ -253,7 +253,13 @@ async function main() {
   console.log("Templates de produto criados");
 
   // ---------- Orçamentos (usando o motor de precificação de verdade) ----------
-  const configPadrao = { margemLucro: 0.3, impostoPercentual: 0.08, comissaoPercentual: 0.05, descontoCentavos: 0 };
+  const configPadrao = {
+    margemLucro: 0.3,
+    impostoPercentual: 0.08,
+    comissaoPercentual: 0.05,
+    overheadPercentual: 0.1,
+    descontoCentavos: 0,
+  };
 
   const orc1 = await createOrcamento(empresaId, {
     clienteId: clientePadaria.id,

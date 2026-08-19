@@ -36,6 +36,7 @@ export interface OrcamentoDetalhe extends OrcamentoListItem {
   margemLucro: number;
   impostoPercentual: number;
   comissaoPercentual: number;
+  overheadPercentual: number;
   subtotalCentavos: number;
   descontoCentavos: number;
   cliente: { id: string; nome: string; documento: string };

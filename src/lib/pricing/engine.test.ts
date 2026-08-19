@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calcularItem, calcularCustoHoraMaquina, validarTaxas, calcularAreaM2 } from "./engine";
+import { calcularItem, calcularCustoHoraMaquina, validarTaxas, calcularAreaM2, decomporItemPersistido } from "./engine";
 import type { CalcularItemInput } from "./types";
 
 const configPadrao = {
@@ -77,6 +77,14 @@ describe("calcularItem", () => {
     // taxa total = 0.3 + 0.08 + 0.05 = 0.43 -> preco = 6050 / 0.57
     const precoEsperado = Math.round(6050 / 0.57);
     expect(resultado.precoTotalCentavos).toBe(precoEsperado);
+
+    expect(resultado.overheadCentavos).toBe(550); // 6050 - 5500
+    // custo total + lucro + imposto + comissão deve fechar exatamente no preço final
+    const soma =
+      resultado.custoTotalCentavos + resultado.lucroCentavos + resultado.impostoCentavos + resultado.comissaoCentavos;
+    expect(soma).toBe(resultado.precoTotalCentavos);
+    expect(resultado.lucroCentavos).toBe(Math.round(precoEsperado * 0.3));
+    expect(resultado.impostoCentavos).toBe(Math.round(precoEsperado * 0.08));
   });
 
   it("inclui mão de obra e custo de máquina proporcionalmente ao tempo", () => {
@@ -123,5 +131,35 @@ describe("calcularItem", () => {
     const resultado = calcularItem(input);
     // 30 minutos = 0.5h * 6000 = 3000
     expect(resultado.custoMaoDeObraCentavos).toBe(3000);
+  });
+});
+
+describe("decomporItemPersistido", () => {
+  it("reproduz o mesmo detalhamento de calcularItem a partir dos totais já gravados", () => {
+    const input: CalcularItemInput = {
+      composicaoInsumos: [
+        { quantidadePorUnidadeBase: 1, insumo: { custoUnitarioCentavos: 1000, percentualPerda: 0.1 } },
+      ],
+      composicaoServicos: [],
+      quantidadeUnidadeBase: 5,
+      config: { margemLucro: 0.3, impostoPercentual: 0.08, comissaoVendedor: 0.05, overheadPercentual: 0.1 },
+    };
+    const original = calcularItem(input);
+
+    const decomposto = decomporItemPersistido(
+      {
+        custoMateriaisCentavos: original.custoMateriaisCentavos,
+        custoMaoDeObraCentavos: original.custoMaoDeObraCentavos,
+        custoMaquinaCentavos: original.custoMaquinaCentavos,
+        custoTotalCentavos: original.custoTotalCentavos,
+        precoTotalCentavos: original.precoTotalCentavos,
+      },
+      { margemLucro: 0.3, impostoPercentual: 0.08 },
+    );
+
+    expect(decomposto.overheadCentavos).toBe(original.overheadCentavos);
+    expect(decomposto.lucroCentavos).toBe(original.lucroCentavos);
+    expect(decomposto.impostoCentavos).toBe(original.impostoCentavos);
+    expect(decomposto.comissaoCentavos).toBe(original.comissaoCentavos);
   });
 });

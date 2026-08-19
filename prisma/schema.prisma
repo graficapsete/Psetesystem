@@ -374,6 +374,7 @@ model Orcamento {
   margemLucro        Float
   impostoPercentual  Float
   comissaoPercentual Float
+  overheadPercentual Float           @default(0.1)
   subtotalCentavos   Int
   descontoCentavos   Int             @default(0)
   totalCentavos      Int

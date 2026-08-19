@@ -74,22 +74,57 @@ export function calcularItem(input: CalcularItemInput): ResultadoCalculoItem {
 
   const custoDiretoCentavos = custoMateriaisCentavos + custoMaoDeObraCentavos + custoMaquinaCentavos;
   const custoTotalCentavos = Math.round(custoDiretoCentavos * (1 + config.overheadPercentual));
+  const overheadCentavos = custoTotalCentavos - custoDiretoCentavos;
 
   const taxa = taxaTotalPercentual(config);
   const { valido } = validarTaxas(config);
   const precoTotalCentavos = valido ? Math.round(custoTotalCentavos / (1 - taxa)) : custoTotalCentavos;
+
+  // Valor em R$ de cada taxa sobre o preço final — custoTotal + estes 3 = precoTotal.
+  const lucroCentavos = Math.round(precoTotalCentavos * config.margemLucro);
+  const impostoCentavos = Math.round(precoTotalCentavos * config.impostoPercentual);
+  const comissaoCentavos = precoTotalCentavos - custoTotalCentavos - lucroCentavos - impostoCentavos;
 
   return {
     custoMateriaisCentavos,
     custoMaoDeObraCentavos,
     custoMaquinaCentavos,
     custoDiretoCentavos,
+    overheadCentavos,
     custoTotalCentavos,
     precoTotalCentavos,
+    lucroCentavos,
+    impostoCentavos,
+    comissaoCentavos,
   };
 }
 
 /** Área em m² a partir de largura/altura (metros) e quantidade de peças. */
 export function calcularAreaM2(largura: number, altura: number, quantidade: number): number {
   return largura * altura * quantidade;
+}
+
+/**
+ * Reabre o detalhamento (overhead/lucro/imposto/comissão) de um OrcamentoItem
+ * já persistido, a partir dos totais gravados + das taxas gravadas no
+ * orçamento — sem precisar reconsultar a composição do template. Usado nas
+ * telas que exibem um orçamento já criado (não recalcula custo, só decompõe
+ * os valores que já foram calculados e congelados na criação).
+ */
+export function decomporItemPersistido(
+  item: {
+    custoMateriaisCentavos: number;
+    custoMaoDeObraCentavos: number;
+    custoMaquinaCentavos: number;
+    custoTotalCentavos: number;
+    precoTotalCentavos: number;
+  },
+  taxas: { margemLucro: number; impostoPercentual: number },
+): { overheadCentavos: number; lucroCentavos: number; impostoCentavos: number; comissaoCentavos: number } {
+  const custoDiretoCentavos = item.custoMateriaisCentavos + item.custoMaoDeObraCentavos + item.custoMaquinaCentavos;
+  const overheadCentavos = item.custoTotalCentavos - custoDiretoCentavos;
+  const lucroCentavos = Math.round(item.precoTotalCentavos * taxas.margemLucro);
+  const impostoCentavos = Math.round(item.precoTotalCentavos * taxas.impostoPercentual);
+  const comissaoCentavos = item.precoTotalCentavos - item.custoTotalCentavos - lucroCentavos - impostoCentavos;
+  return { overheadCentavos, lucroCentavos, impostoCentavos, comissaoCentavos };
 }
