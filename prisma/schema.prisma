@@ -35,24 +35,26 @@ model Empresa {
   criadoEm     DateTime @default(now())
   atualizadoEm DateTime @updatedAt
 
-  usuarios           UsuarioEmpresa[]
-  funcionarios       Funcionario[]
-  clientes           Cliente[]
-  insumos            Insumo[]
-  maquinas           Maquina[]
-  custosFixos        CustoFixo[]
-  servicos           ServicoProducao[]
-  produtoTemplates   ProdutoTemplate[]
-  configPrecificacao ConfiguracaoPrecificacao?
-  orcamentos         Orcamento[]
-  ordensProducao     OrdemProducao[]
-  kanbanBoards       KanbanBoard[]
-  fornecedores       Fornecedor[]
-  contasPagar        ContaPagar[]
-  contasReceber      ContaReceber[]
-  lancamentosCaixa   LancamentoCaixa[]
-  leads              Lead[]
-  oportunidades      Oportunidade[]
+  usuarios             UsuarioEmpresa[]
+  funcionarios         Funcionario[]
+  clientes             Cliente[]
+  insumos              Insumo[]
+  maquinas             Maquina[]
+  custosFixos          CustoFixo[]
+  servicos             ServicoProducao[]
+  produtoTemplates     ProdutoTemplate[]
+  configPrecificacao   ConfiguracaoPrecificacao?
+  orcamentos           Orcamento[]
+  ordensProducao       OrdemProducao[]
+  kanbanBoards         KanbanBoard[]
+  fornecedores         Fornecedor[]
+  contasPagar          ContaPagar[]
+  contasReceber        ContaReceber[]
+  lancamentosCaixa     LancamentoCaixa[]
+  leads                Lead[]
+  oportunidades        Oportunidade[]
+  compras              Compra[]
+  estoqueMovimentacoes EstoqueMovimentacao[]
 }
 
 model Usuario {
@@ -168,13 +170,77 @@ model Insumo {
   custoUnitarioCentavos Int
   percentualPerda       Float    @default(0)
   estoqueAtual          Float?
+  estoqueMinimo         Float?
   ativo                 Boolean  @default(true)
   criadoEm              DateTime @default(now())
 
-  empresa     Empresa            @relation(fields: [empresaId], references: [id], onDelete: Cascade)
-  composicoes ComposicaoInsumo[]
+  empresa       Empresa               @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  composicoes   ComposicaoInsumo[]
+  movimentacoes EstoqueMovimentacao[]
+  itensCompra   ItemCompra[]
 
   @@index([empresaId])
+}
+
+enum TipoMovimentacaoEstoque {
+  ENTRADA
+  SAIDA
+}
+
+model EstoqueMovimentacao {
+  id           String                  @id @default(cuid())
+  empresaId    String
+  insumoId     String
+  tipo         TipoMovimentacaoEstoque
+  quantidade   Float
+  motivo       String // "COMPRA" | "AJUSTE" | "CONSUMO_PRODUCAO"
+  observacoes  String?
+  referenciaId String?
+  criadoEm     DateTime                @default(now())
+
+  empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  insumo  Insumo  @relation(fields: [insumoId], references: [id])
+
+  @@index([empresaId, insumoId])
+}
+
+enum StatusCompra {
+  PENDENTE
+  RECEBIDA
+  CANCELADA
+}
+
+model Compra {
+  id                 String       @id @default(cuid())
+  empresaId          String
+  fornecedorId       String
+  numero             Int
+  status             StatusCompra @default(PENDENTE)
+  valorTotalCentavos Int
+  observacoes        String?
+  criadoEm           DateTime     @default(now())
+  recebidaEm         DateTime?
+
+  empresa    Empresa      @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  fornecedor Fornecedor   @relation(fields: [fornecedorId], references: [id])
+  itens      ItemCompra[]
+
+  @@unique([empresaId, numero])
+  @@index([empresaId, status])
+}
+
+model ItemCompra {
+  id                    String @id @default(cuid())
+  compraId              String
+  insumoId              String
+  quantidade            Float
+  valorUnitarioCentavos Int
+  valorTotalCentavos    Int
+
+  compra Compra @relation(fields: [compraId], references: [id], onDelete: Cascade)
+  insumo Insumo @relation(fields: [insumoId], references: [id])
+
+  @@index([compraId])
 }
 
 model Maquina {
@@ -454,6 +520,7 @@ model Fornecedor {
 
   empresa     Empresa      @relation(fields: [empresaId], references: [id], onDelete: Cascade)
   contasPagar ContaPagar[]
+  compras     Compra[]
 
   @@index([empresaId])
 }

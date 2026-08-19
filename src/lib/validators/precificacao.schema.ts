@@ -6,6 +6,7 @@ export const insumoSchema = z.object({
   custoUnitarioCentavos: z.coerce.number().int().min(0),
   percentualPerda: z.coerce.number().min(0).max(1),
   estoqueAtual: z.coerce.number().min(0).optional(),
+  estoqueMinimo: z.coerce.number().min(0).optional(),
 });
 export type InsumoInput = z.infer<typeof insumoSchema>;
 

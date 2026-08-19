@@ -22,6 +22,7 @@ import {
   BarChart3,
   UserPlus,
   MessagesSquare,
+  ShoppingCart,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { PapelUsuario } from "@/generated/prisma/enums";
@@ -90,6 +91,12 @@ const NAV_GROUPS: NavGroup[] = [
         href: "/financeiro/fornecedores",
         label: "Fornecedores",
         icon: Truck,
+        papeis: ["ADMIN", "FINANCEIRO"],
+      },
+      {
+        href: "/financeiro/compras",
+        label: "Compras",
+        icon: ShoppingCart,
         papeis: ["ADMIN", "FINANCEIRO"],
       },
     ],

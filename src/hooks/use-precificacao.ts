@@ -19,6 +19,7 @@ export interface Insumo {
   custoUnitarioCentavos: number;
   percentualPerda: number;
   estoqueAtual: number | null;
+  estoqueMinimo: number | null;
   ativo: boolean;
 }
 

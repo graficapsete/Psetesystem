@@ -31,6 +31,8 @@ const VAZIO: InsumoInput = {
   unidadeMedida: "M2",
   custoUnitarioCentavos: 0,
   percentualPerda: 0,
+  estoqueAtual: undefined,
+  estoqueMinimo: undefined,
 };
 
 export function MateriaisClient({ initialData }: { initialData: Insumo[] }) {
@@ -62,6 +64,7 @@ export function MateriaisClient({ initialData }: { initialData: Insumo[] }) {
             <TableHead>Unidade</TableHead>
             <TableHead>Custo unitário</TableHead>
             <TableHead>Perda</TableHead>
+            <TableHead>Estoque</TableHead>
             <TableHead>Status</TableHead>
             <TableHead className="text-right">Ações</TableHead>
           </TableRow>
@@ -73,6 +76,26 @@ export function MateriaisClient({ initialData }: { initialData: Insumo[] }) {
               <TableCell>{insumo.unidadeMedida}</TableCell>
               <TableCell>{formatCentavos(insumo.custoUnitarioCentavos)}</TableCell>
               <TableCell>{formatPercentual(insumo.percentualPerda)}</TableCell>
+              <TableCell>
+                {insumo.estoqueAtual != null ? (
+                  <span
+                    className={
+                      insumo.estoqueMinimo != null && insumo.estoqueAtual < insumo.estoqueMinimo
+                        ? "text-destructive font-medium"
+                        : ""
+                    }
+                  >
+                    {insumo.estoqueAtual} {insumo.unidadeMedida}
+                    {insumo.estoqueMinimo != null && insumo.estoqueAtual < insumo.estoqueMinimo && (
+                      <Badge variant="destructive" className="ml-2 text-[10px]">
+                        baixo
+                      </Badge>
+                    )}
+                  </span>
+                ) : (
+                  <span className="text-muted-foreground">—</span>
+                )}
+              </TableCell>
               <TableCell>
                 <Badge variant={insumo.ativo ? "default" : "outline"}>{insumo.ativo ? "Ativo" : "Inativo"}</Badge>
               </TableCell>
@@ -117,6 +140,7 @@ function InsumoFormDialog({ trigger, insumo }: { trigger: React.ReactNode; insum
           custoUnitarioCentavos: insumo.custoUnitarioCentavos,
           percentualPerda: insumo.percentualPerda,
           estoqueAtual: insumo.estoqueAtual ?? undefined,
+          estoqueMinimo: insumo.estoqueMinimo ?? undefined,
         }
       : VAZIO,
   });
@@ -131,6 +155,7 @@ function InsumoFormDialog({ trigger, insumo }: { trigger: React.ReactNode; insum
               custoUnitarioCentavos: insumo.custoUnitarioCentavos,
               percentualPerda: insumo.percentualPerda,
               estoqueAtual: insumo.estoqueAtual ?? undefined,
+              estoqueMinimo: insumo.estoqueMinimo ?? undefined,
             }
           : VAZIO,
       );
@@ -227,6 +252,46 @@ function InsumoFormDialog({ trigger, insumo }: { trigger: React.ReactNode; insum
                 </FormItem>
               )}
             />
+            <div className="grid grid-cols-2 gap-4">
+              <FormField
+                control={form.control}
+                name="estoqueAtual"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Estoque atual</FormLabel>
+                    <FormControl>
+                      <Input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={field.value ?? ""}
+                        onChange={(e) => field.onChange(e.target.value === "" ? undefined : e.target.value)}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="estoqueMinimo"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Estoque mínimo (alerta)</FormLabel>
+                    <FormControl>
+                      <Input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={field.value ?? ""}
+                        onChange={(e) => field.onChange(e.target.value === "" ? undefined : e.target.value)}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
             <DialogFooter>
               <Button type="submit" disabled={salvando}>
                 {salvando ? "Salvando..." : "Salvar"}

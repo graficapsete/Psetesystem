@@ -26,6 +26,7 @@ export function createInsumo(empresaId: string, data: InsumoInput) {
       custoUnitarioCentavos: data.custoUnitarioCentavos,
       percentualPerda: data.percentualPerda,
       estoqueAtual: data.estoqueAtual ?? null,
+      estoqueMinimo: data.estoqueMinimo ?? null,
     },
   });
 }
@@ -39,6 +40,7 @@ export function updateInsumo(empresaId: string, id: string, data: InsumoInput) {
       custoUnitarioCentavos: data.custoUnitarioCentavos,
       percentualPerda: data.percentualPerda,
       estoqueAtual: data.estoqueAtual ?? null,
+      estoqueMinimo: data.estoqueMinimo ?? null,
     },
   });
 }
