@@ -202,6 +202,24 @@ export function useRemoveComposicaoServico(templateId: string) {
   });
 }
 
+export function useImportarTemplateBiblioteca() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (chave: string) =>
+      fetchJson<ProdutoTemplateListItem>("/api/precificacao/templates/biblioteca", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chave }),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["templates"] });
+      qc.invalidateQueries({ queryKey: ["insumos"] });
+      qc.invalidateQueries({ queryKey: ["maquinas"] });
+      qc.invalidateQueries({ queryKey: ["servicos"] });
+    },
+  });
+}
+
 export function useConfiguracaoPrecificacao() {
   return useQuery({
     queryKey: ["configuracao-precificacao"],

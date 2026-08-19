@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { Plus, Pencil } from "lucide-react";
+import { Plus, Pencil, Library } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -22,6 +22,8 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { insumoSchema, type InsumoInput } from "@/lib/validators/precificacao.schema";
 import { insumosApi, type Insumo } from "@/hooks/use-precificacao";
 import { CurrencyInput, PercentInput } from "@/components/precificacao/currency-input";
+import { BibliotecaDialog } from "@/components/precificacao/biblioteca-dialog";
+import { BIBLIOTECA_MATERIAIS, type BibliotecaInsumo } from "@/lib/biblioteca-catalogo";
 import { formatCentavos, formatPercentual } from "@/lib/utils";
 
 const UNIDADES = ["M2", "ML", "UNIDADE", "KG", "L"];
@@ -39,6 +41,10 @@ const VAZIO: InsumoInput = {
 export function MateriaisClient({ initialData }: { initialData: Insumo[] }) {
   const { data: insumos = initialData } = insumosApi.useList();
   const toggleAtivo = insumosApi.useToggleAtivo();
+  const criarDaBiblioteca = insumosApi.useCreate();
+  const [bibliotecaAberta, setBibliotecaAberta] = useState(false);
+
+  const nomesExistentes = useMemo(() => new Set(insumos.map((i) => i.nome.toLowerCase())), [insumos]);
 
   async function alternarAtivo(id: string, ativo: boolean) {
     try {
@@ -55,8 +61,34 @@ export function MateriaisClient({ initialData }: { initialData: Insumo[] }) {
           <h1 className="text-2xl font-semibold">Materiais</h1>
           <p className="text-muted-foreground">Insumos usados na composição dos produtos</p>
         </div>
-        <InsumoFormDialog trigger={<Button><Plus className="size-4" />Novo material</Button>} />
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => setBibliotecaAberta(true)}>
+            <Library className="size-4" />
+            Biblioteca
+          </Button>
+          <InsumoFormDialog trigger={<Button><Plus className="size-4" />Novo material</Button>} />
+        </div>
       </div>
+
+      <BibliotecaDialog
+        open={bibliotecaAberta}
+        onOpenChange={setBibliotecaAberta}
+        titulo="Biblioteca de materiais"
+        descricao="Materiais comuns do setor de comunicação visual — adicione com um clique e ajuste os valores depois."
+        itens={BIBLIOTECA_MATERIAIS}
+        getNome={(item) => item.nome}
+        jaAdicionados={nomesExistentes}
+        onAdicionar={async (item: BibliotecaInsumo) => {
+          await criarDaBiblioteca.mutateAsync({
+            nome: item.nome,
+            unidadeMedida: item.unidadeMedida,
+            custoUnitarioCentavos: item.custoUnitarioCentavos,
+            percentualPerda: item.percentualPerda,
+            larguraBobinaMetros: item.larguraBobinaMetros,
+          });
+        }}
+        renderDetalhe={(item) => `${item.unidadeMedida} · ${formatCentavos(item.custoUnitarioCentavos)}`}
+      />
 
       <Table>
         <TableHeader>

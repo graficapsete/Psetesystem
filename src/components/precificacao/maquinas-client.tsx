@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { Plus, Pencil } from "lucide-react";
+import { Plus, Pencil, Library } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -22,6 +22,8 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { maquinaSchema, type MaquinaInput } from "@/lib/validators/precificacao.schema";
 import { maquinasApi, type Maquina } from "@/hooks/use-precificacao";
 import { CurrencyInput } from "@/components/precificacao/currency-input";
+import { BibliotecaDialog } from "@/components/precificacao/biblioteca-dialog";
+import { BIBLIOTECA_MAQUINAS, type BibliotecaMaquina } from "@/lib/biblioteca-catalogo";
 import { formatCentavos } from "@/lib/utils";
 
 const VAZIO: MaquinaInput = {
@@ -35,6 +37,10 @@ const VAZIO: MaquinaInput = {
 export function MaquinasClient({ initialData }: { initialData: Maquina[] }) {
   const { data: maquinas = initialData } = maquinasApi.useList();
   const toggleAtivo = maquinasApi.useToggleAtivo();
+  const criarDaBiblioteca = maquinasApi.useCreate();
+  const [bibliotecaAberta, setBibliotecaAberta] = useState(false);
+
+  const nomesExistentes = useMemo(() => new Set(maquinas.map((m) => m.nome.toLowerCase())), [maquinas]);
 
   async function alternarAtivo(id: string, ativo: boolean) {
     try {
@@ -51,8 +57,34 @@ export function MaquinasClient({ initialData }: { initialData: Maquina[] }) {
           <h1 className="text-2xl font-semibold">Máquinas</h1>
           <p className="text-muted-foreground">Custo-hora calculado a partir de depreciação e manutenção</p>
         </div>
-        <MaquinaFormDialog trigger={<Button><Plus className="size-4" />Nova máquina</Button>} />
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => setBibliotecaAberta(true)}>
+            <Library className="size-4" />
+            Biblioteca
+          </Button>
+          <MaquinaFormDialog trigger={<Button><Plus className="size-4" />Nova máquina</Button>} />
+        </div>
       </div>
+
+      <BibliotecaDialog
+        open={bibliotecaAberta}
+        onOpenChange={setBibliotecaAberta}
+        titulo="Biblioteca de máquinas"
+        descricao="Máquinas comuns do setor — os valores de aquisição/manutenção são estimativas, ajuste depois de adicionar."
+        itens={BIBLIOTECA_MAQUINAS}
+        getNome={(item) => item.nome}
+        jaAdicionados={nomesExistentes}
+        onAdicionar={async (item: BibliotecaMaquina) => {
+          await criarDaBiblioteca.mutateAsync({
+            nome: item.nome,
+            valorAquisicaoCentavos: item.valorAquisicaoCentavos,
+            vidaUtilMeses: item.vidaUtilMeses,
+            custoManutencaoMensalCentavos: item.custoManutencaoMensalCentavos,
+            horasProdutivasMes: item.horasProdutivasMes,
+          });
+        }}
+        renderDetalhe={(item) => `${item.horasProdutivasMes}h produtivas/mês`}
+      />
 
       <Table>
         <TableHeader>

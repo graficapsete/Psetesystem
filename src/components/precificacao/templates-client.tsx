@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { Plus, Settings2 } from "lucide-react";
+import { Plus, Settings2, Library } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -22,12 +22,18 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { produtoTemplateSchema, type ProdutoTemplateInput } from "@/lib/validators/precificacao.schema";
-import { templatesApi, type ProdutoTemplateListItem } from "@/hooks/use-precificacao";
+import { templatesApi, useImportarTemplateBiblioteca, type ProdutoTemplateListItem } from "@/hooks/use-precificacao";
+import { BibliotecaDialog } from "@/components/precificacao/biblioteca-dialog";
+import { BIBLIOTECA_TEMPLATES, type BibliotecaTemplate } from "@/lib/biblioteca-catalogo";
 
 const VAZIO: ProdutoTemplateInput = { nome: "", categoria: "", unidadeBase: "M2", descricao: "" };
 
 export function TemplatesClient({ initialData }: { initialData: ProdutoTemplateListItem[] }) {
   const { data: templates = initialData } = templatesApi.useList();
+  const importarDaBiblioteca = useImportarTemplateBiblioteca();
+  const [bibliotecaAberta, setBibliotecaAberta] = useState(false);
+
+  const nomesExistentes = useMemo(() => new Set(templates.map((t) => t.nome.toLowerCase())), [templates]);
 
   return (
     <div className="grid gap-4">
@@ -38,8 +44,30 @@ export function TemplatesClient({ initialData }: { initialData: ProdutoTemplateL
             Combine materiais e serviços para formar o preço de cada produto (banner, adesivo, ACM...)
           </p>
         </div>
-        <TemplateFormDialog trigger={<Button><Plus className="size-4" />Novo template</Button>} />
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => setBibliotecaAberta(true)}>
+            <Library className="size-4" />
+            Biblioteca
+          </Button>
+          <TemplateFormDialog trigger={<Button><Plus className="size-4" />Novo template</Button>} />
+        </div>
       </div>
+
+      <BibliotecaDialog
+        open={bibliotecaAberta}
+        onOpenChange={setBibliotecaAberta}
+        titulo="Biblioteca de templates"
+        descricao="Produtos prontos com materiais e serviços já combinados. Materiais/serviços/máquinas que faltarem no seu cadastro são criados automaticamente."
+        itens={BIBLIOTECA_TEMPLATES}
+        getNome={(item) => item.nome}
+        jaAdicionados={nomesExistentes}
+        onAdicionar={async (item: BibliotecaTemplate) => {
+          await importarDaBiblioteca.mutateAsync(item.chave);
+        }}
+        renderDetalhe={(item) =>
+          [...item.insumos.map((i) => i.nome), ...item.servicos.map((s) => s.nome)].join(" + ")
+        }
+      />
 
       <Table>
         <TableHeader>

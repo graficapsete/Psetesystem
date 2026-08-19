@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { calcularCustoHoraMaquina } from "@/lib/pricing/engine";
+import { BIBLIOTECA_MATERIAIS, BIBLIOTECA_MAQUINAS, BIBLIOTECA_SERVICOS, BIBLIOTECA_TEMPLATES } from "@/lib/biblioteca-catalogo";
 import type {
   InsumoInput,
   MaquinaInput,
@@ -266,6 +267,104 @@ export async function addComposicaoServico(empresaId: string, templateId: string
 export async function removeComposicaoServico(empresaId: string, templateId: string, composicaoId: string) {
   await assertTemplateDaEmpresa(empresaId, templateId);
   return prisma.composicaoServico.delete({ where: { id: composicaoId, produtoTemplateId: templateId } });
+}
+
+/**
+ * Importa um template pronto da biblioteca (catálogo estático de itens comuns
+ * do setor) para agilizar o cadastro — cria o ProdutoTemplate e, para cada
+ * insumo/serviço/máquina que ele referencia, reaproveita um já existente na
+ * empresa com o mesmo nome ou cria um novo a partir do preset. Tudo em uma
+ * transação: se algo falhar no meio, nada fica criado pela metade.
+ */
+export async function importarTemplateBiblioteca(empresaId: string, chave: string) {
+  const preset = BIBLIOTECA_TEMPLATES.find((t) => t.chave === chave);
+  if (!preset) throw new Error("Item de biblioteca não encontrado");
+
+  return prisma.$transaction(async (tx) => {
+    const jaExiste = await tx.produtoTemplate.findFirst({ where: { empresaId, nome: preset.nome } });
+    if (jaExiste) throw new Error(`Você já tem um template chamado "${preset.nome}"`);
+
+    const template = await tx.produtoTemplate.create({
+      data: {
+        empresaId,
+        nome: preset.nome,
+        categoria: preset.categoria,
+        unidadeBase: preset.unidadeBase,
+        descricao: preset.descricao ?? null,
+      },
+    });
+
+    for (const ref of preset.insumos) {
+      const bibInsumo = BIBLIOTECA_MATERIAIS.find((i) => i.nome === ref.nome);
+      if (!bibInsumo) continue;
+      let insumo = await tx.insumo.findFirst({ where: { empresaId, nome: bibInsumo.nome } });
+      if (!insumo) {
+        insumo = await tx.insumo.create({
+          data: {
+            empresaId,
+            nome: bibInsumo.nome,
+            unidadeMedida: bibInsumo.unidadeMedida,
+            custoUnitarioCentavos: bibInsumo.custoUnitarioCentavos,
+            percentualPerda: bibInsumo.percentualPerda,
+            larguraBobinaMetros: bibInsumo.larguraBobinaMetros ?? null,
+          },
+        });
+      }
+      await tx.composicaoInsumo.create({
+        data: { produtoTemplateId: template.id, insumoId: insumo.id, quantidadePorUnidadeBase: ref.quantidadePorUnidadeBase },
+      });
+    }
+
+    for (const ref of preset.servicos) {
+      const bibServico = BIBLIOTECA_SERVICOS.find((s) => s.nome === ref.nome);
+      if (!bibServico) continue;
+      let servico = await tx.servicoProducao.findFirst({ where: { empresaId, nome: bibServico.nome } });
+      if (!servico) {
+        let maquinaId: string | null = null;
+        if (bibServico.maquinaSugerida) {
+          let maquina = await tx.maquina.findFirst({ where: { empresaId, nome: bibServico.maquinaSugerida } });
+          if (!maquina) {
+            const bibMaquina = BIBLIOTECA_MAQUINAS.find((m) => m.nome === bibServico.maquinaSugerida);
+            if (bibMaquina) {
+              const custoHoraCalculadoCentavos = calcularCustoHoraMaquina({
+                valorAquisicaoCentavos: bibMaquina.valorAquisicaoCentavos ?? null,
+                vidaUtilMeses: bibMaquina.vidaUtilMeses ?? null,
+                custoManutencaoMensalCentavos: bibMaquina.custoManutencaoMensalCentavos,
+                horasProdutivasMes: bibMaquina.horasProdutivasMes,
+              });
+              maquina = await tx.maquina.create({
+                data: {
+                  empresaId,
+                  nome: bibMaquina.nome,
+                  valorAquisicaoCentavos: bibMaquina.valorAquisicaoCentavos ?? null,
+                  vidaUtilMeses: bibMaquina.vidaUtilMeses ?? null,
+                  custoManutencaoMensalCentavos: bibMaquina.custoManutencaoMensalCentavos,
+                  horasProdutivasMes: bibMaquina.horasProdutivasMes,
+                  custoHoraCalculadoCentavos,
+                },
+              });
+            }
+          }
+          maquinaId = maquina?.id ?? null;
+        }
+        servico = await tx.servicoProducao.create({
+          data: {
+            empresaId,
+            nome: bibServico.nome,
+            maquinaId,
+            tempoPadraoMinutos: bibServico.tempoPadraoMinutos,
+            unidadeReferencia: bibServico.unidadeReferencia,
+            custoMaoDeObraHoraCentavos: bibServico.custoMaoDeObraHoraCentavos,
+          },
+        });
+      }
+      await tx.composicaoServico.create({
+        data: { produtoTemplateId: template.id, servicoId: servico.id, quantidadePorUnidadeBase: ref.quantidadePorUnidadeBase },
+      });
+    }
+
+    return template;
+  });
 }
 
 // ============ CONFIGURAÇÃO DE PRECIFICAÇÃO ============

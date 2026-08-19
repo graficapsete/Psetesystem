@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { Plus, Pencil } from "lucide-react";
+import { Plus, Pencil, Library } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -22,6 +22,8 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { servicoSchema, type ServicoInput } from "@/lib/validators/precificacao.schema";
 import { servicosApi, type Servico } from "@/hooks/use-precificacao";
 import { CurrencyInput } from "@/components/precificacao/currency-input";
+import { BibliotecaDialog } from "@/components/precificacao/biblioteca-dialog";
+import { BIBLIOTECA_SERVICOS, type BibliotecaServico } from "@/lib/biblioteca-catalogo";
 import { formatCentavos } from "@/lib/utils";
 
 const UNIDADES_REFERENCIA = [
@@ -48,6 +50,10 @@ export function ServicosClient({
 }) {
   const { data: servicos = initialData } = servicosApi.useList();
   const toggleAtivo = servicosApi.useToggleAtivo();
+  const criarDaBiblioteca = servicosApi.useCreate();
+  const [bibliotecaAberta, setBibliotecaAberta] = useState(false);
+
+  const nomesExistentes = useMemo(() => new Set(servicos.map((s) => s.nome.toLowerCase())), [servicos]);
 
   async function alternarAtivo(id: string, ativo: boolean) {
     try {
@@ -64,8 +70,44 @@ export function ServicosClient({
           <h1 className="text-2xl font-semibold">Serviços de Produção</h1>
           <p className="text-muted-foreground">Etapas de produção (impressão, laminação, instalação...)</p>
         </div>
-        <ServicoFormDialog maquinas={maquinas} trigger={<Button><Plus className="size-4" />Novo serviço</Button>} />
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => setBibliotecaAberta(true)}>
+            <Library className="size-4" />
+            Biblioteca
+          </Button>
+          <ServicoFormDialog maquinas={maquinas} trigger={<Button><Plus className="size-4" />Novo serviço</Button>} />
+        </div>
       </div>
+
+      <BibliotecaDialog
+        open={bibliotecaAberta}
+        onOpenChange={setBibliotecaAberta}
+        titulo="Biblioteca de serviços"
+        descricao="Etapas de produção comuns do setor. Quando a máquina sugerida já existir no seu cadastro, o serviço é vinculado automaticamente."
+        itens={BIBLIOTECA_SERVICOS}
+        getNome={(item) => item.nome}
+        jaAdicionados={nomesExistentes}
+        onAdicionar={async (item: BibliotecaServico) => {
+          const maquinaVinculada = item.maquinaSugerida
+            ? maquinas.find((m) => m.nome.toLowerCase() === item.maquinaSugerida?.toLowerCase())
+            : undefined;
+          await criarDaBiblioteca.mutateAsync({
+            nome: item.nome,
+            maquinaId: maquinaVinculada?.id ?? "",
+            tempoPadraoMinutos: item.tempoPadraoMinutos,
+            unidadeReferencia: item.unidadeReferencia,
+            custoMaoDeObraHoraCentavos: item.custoMaoDeObraHoraCentavos,
+          });
+        }}
+        renderDetalhe={(item) => {
+          const partes = [
+            UNIDADES_REFERENCIA.find((u) => u.value === item.unidadeReferencia)?.label,
+            formatCentavos(item.custoMaoDeObraHoraCentavos) + "/h",
+          ];
+          if (item.maquinaSugerida) partes.push(`máquina: ${item.maquinaSugerida}`);
+          return partes.join(" · ");
+        }}
+      />
 
       <Table>
         <TableHeader>
