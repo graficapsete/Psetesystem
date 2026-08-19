@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { Plus, Pencil } from "lucide-react";
@@ -33,6 +33,7 @@ const VAZIO: InsumoInput = {
   percentualPerda: 0,
   estoqueAtual: undefined,
   estoqueMinimo: undefined,
+  larguraBobinaMetros: undefined,
 };
 
 export function MateriaisClient({ initialData }: { initialData: Insumo[] }) {
@@ -141,9 +142,11 @@ function InsumoFormDialog({ trigger, insumo }: { trigger: React.ReactNode; insum
           percentualPerda: insumo.percentualPerda,
           estoqueAtual: insumo.estoqueAtual ?? undefined,
           estoqueMinimo: insumo.estoqueMinimo ?? undefined,
+          larguraBobinaMetros: insumo.larguraBobinaMetros ?? undefined,
         }
       : VAZIO,
   });
+  const unidadeSelecionada = useWatch({ control: form.control, name: "unidadeMedida" });
 
   useEffect(() => {
     if (open) {
@@ -292,6 +295,28 @@ function InsumoFormDialog({ trigger, insumo }: { trigger: React.ReactNode; insum
                 )}
               />
             </div>
+            {(unidadeSelecionada === "M2" || unidadeSelecionada === "ML") && (
+              <FormField
+                control={form.control}
+                name="larguraBobinaMetros"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Largura da bobina (m)</FormLabel>
+                    <FormControl>
+                      <Input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        placeholder="Ex.: 1.60"
+                        value={field.value ?? ""}
+                        onChange={(e) => field.onChange(e.target.value === "" ? undefined : e.target.value)}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            )}
             <DialogFooter>
               <Button type="submit" disabled={salvando}>
                 {salvando ? "Salvando..." : "Salvar"}

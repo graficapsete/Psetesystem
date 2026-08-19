@@ -35,6 +35,9 @@ export default async function QuadroPCPPage() {
           orcamento: {
             totalCentavos: o.orcamento.totalCentavos,
             cliente: { nome: o.orcamento.cliente.nome },
+            itens: o.orcamento.itens.map((i) => ({
+              produtoTemplate: i.produtoTemplate ? { categoria: i.produtoTemplate.categoria } : null,
+            })),
           },
           responsaveis: o.responsaveis.map((r) => ({
             funcionario: { id: r.funcionario.id, nome: r.funcionario.nome },

@@ -27,6 +27,7 @@ export function createInsumo(empresaId: string, data: InsumoInput) {
       percentualPerda: data.percentualPerda,
       estoqueAtual: data.estoqueAtual ?? null,
       estoqueMinimo: data.estoqueMinimo ?? null,
+      larguraBobinaMetros: data.larguraBobinaMetros ?? null,
     },
   });
 }
@@ -41,6 +42,7 @@ export function updateInsumo(empresaId: string, id: string, data: InsumoInput) {
       percentualPerda: data.percentualPerda,
       estoqueAtual: data.estoqueAtual ?? null,
       estoqueMinimo: data.estoqueMinimo ?? null,
+      larguraBobinaMetros: data.larguraBobinaMetros ?? null,
     },
   });
 }

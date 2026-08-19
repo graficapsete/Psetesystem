@@ -20,6 +20,7 @@ export interface Insumo {
   percentualPerda: number;
   estoqueAtual: number | null;
   estoqueMinimo: number | null;
+  larguraBobinaMetros: number | null;
   ativo: boolean;
 }
 

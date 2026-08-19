@@ -93,3 +93,16 @@ export async function deletarArquivoArte(empresaId: string, ordemProducaoId: str
   const caminho = path.join(UPLOADS_ROOT, empresaId, ordemProducaoId, arquivo.nomeArmazenado);
   await unlink(caminho).catch(() => {});
 }
+
+/** Lista os arquivos de arte de várias ordens (já escopadas por empresa) para empacotar em um .zip. */
+export async function listArquivosArteParaZip(empresaId: string, ordemProducaoIds: string[]) {
+  const arquivos = await prisma.arquivoArte.findMany({
+    where: { ordemProducaoId: { in: ordemProducaoIds }, ordemProducao: { empresaId } },
+    include: { ordemProducao: { select: { numero: true } } },
+  });
+
+  return arquivos.map((arquivo) => ({
+    caminho: path.join(UPLOADS_ROOT, empresaId, arquivo.ordemProducaoId, arquivo.nomeArmazenado),
+    nomeNoZip: `OP-${arquivo.ordemProducao.numero}/${arquivo.nomeArquivo}`,
+  }));
+}

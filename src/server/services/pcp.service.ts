@@ -7,7 +7,12 @@ export async function getQuadroPCP(empresaId: string) {
       colunas: { orderBy: { ordem: "asc" } },
       ordensProducao: {
         include: {
-          orcamento: { include: { cliente: { select: { nome: true } } } },
+          orcamento: {
+            include: {
+              cliente: { select: { nome: true } },
+              itens: { include: { produtoTemplate: { select: { categoria: true } } } },
+            },
+          },
           responsaveis: { include: { funcionario: { select: { id: true, nome: true } } } },
         },
         orderBy: { posicao: "asc" },
