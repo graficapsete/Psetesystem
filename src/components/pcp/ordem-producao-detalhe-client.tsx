@@ -175,14 +175,22 @@ export function OrdemProducaoDetalheClient({
               )}
             </p>
           </div>
-          {ordem.materiaisBobina.length > 0 && (
+          <div className="flex gap-2">
             <Button variant="outline" size="sm" asChild>
-              <Link href={`/pcp/bobinas?material=${ordem.materiaisBobina[0].id}`}>
-                <Layers className="size-3.5" />
-                Otimizar mídias
-              </Link>
+              <a href={`/api/pcp/ordens/${ordem.id}/pdf`} target="_blank" rel="noopener noreferrer">
+                <Download className="size-3.5" />
+                Baixar OS em PDF
+              </a>
             </Button>
-          )}
+            {ordem.materiaisBobina.length > 0 && (
+              <Button variant="outline" size="sm" asChild>
+                <Link href={`/pcp/bobinas?material=${ordem.materiaisBobina[0].id}`}>
+                  <Layers className="size-3.5" />
+                  Otimizar mídias
+                </Link>
+              </Button>
+            )}
+          </div>
         </div>
       </div>
 

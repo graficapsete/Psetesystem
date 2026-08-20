@@ -1,3 +1,4 @@
+import { randomBytes } from "crypto";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -170,6 +171,61 @@ export function getOrdemProducao(empresaId: string, id: string) {
       },
     },
   });
+}
+
+export function getOrdemProducaoParaPdf(empresaId: string, id: string) {
+  return prisma.ordemProducao.findFirst({
+    where: { id, empresaId },
+    include: {
+      empresa: { select: { nomeFantasia: true, cnpj: true, telefone: true } },
+      coluna: { select: { nome: true } },
+      orcamento: {
+        select: {
+          cliente: { select: { nome: true, telefone: true } },
+          enderecoEntrega: {
+            select: { logradouro: true, numero: true, bairro: true, cidade: true, uf: true },
+          },
+          itens: {
+            select: { descricao: true, quantidade: true, largura: true, altura: true, areaM2: true },
+          },
+        },
+      },
+      etapas: { orderBy: { ordem: "asc" }, select: { descricao: true, concluida: true } },
+      responsaveis: { include: { funcionario: { select: { nome: true } } } },
+    },
+  });
+}
+
+export async function gerarLinkPublicoOrdemProducao(empresaId: string, id: string): Promise<string> {
+  const ordem = await prisma.ordemProducao.findFirst({ where: { id, empresaId } });
+  if (!ordem) throw new Error("Ordem de produção não encontrada");
+  if (ordem.linkPublicoToken) return ordem.linkPublicoToken;
+
+  const token = randomBytes(24).toString("base64url");
+  await prisma.ordemProducao.update({ where: { id }, data: { linkPublicoToken: token } });
+  return token;
+}
+
+/** Usado pela página pública de troca de status via QR code — sem sessão. */
+export function getOrdemProducaoPorTokenPublico(token: string) {
+  return prisma.ordemProducao.findUnique({
+    where: { linkPublicoToken: token },
+    include: {
+      empresa: { select: { nomeFantasia: true } },
+      coluna: { select: { id: true, nome: true } },
+      board: { select: { colunas: { orderBy: { ordem: "asc" }, select: { id: true, nome: true } } } },
+      orcamento: { select: { numero: true, cliente: { select: { nome: true } } } },
+    },
+  });
+}
+
+/** Muda a coluna de uma OP a partir do token público, sem exigir sessão de usuário. */
+export async function atualizarStatusPorTokenPublico(token: string, colunaId: string) {
+  const ordem = await prisma.ordemProducao.findUnique({ where: { linkPublicoToken: token } });
+  if (!ordem) throw new Error("Ordem de produção não encontrada");
+  // sempre entra no fim da coluna de destino, igual ao que o drag-and-drop do quadro faz
+  const posicao = await prisma.ordemProducao.count({ where: { colunaId } });
+  return moverOrdemProducao(ordem.empresaId, ordem.id, colunaId, posicao);
 }
 
 export async function atribuirResponsavel(empresaId: string, ordemId: string, funcionarioId: string) {

@@ -38,29 +38,30 @@ model Empresa {
   criadoEm           DateTime @default(now())
   atualizadoEm       DateTime @updatedAt
 
-  usuarios             UsuarioEmpresa[]
-  funcionarios         Funcionario[]
-  clientes             Cliente[]
-  insumos              Insumo[]
-  maquinas             Maquina[]
-  custosFixos          CustoFixo[]
-  servicos             ServicoProducao[]
-  produtoTemplates     ProdutoTemplate[]
-  configPrecificacao   ConfiguracaoPrecificacao?
-  orcamentos           Orcamento[]
-  ordensProducao       OrdemProducao[]
-  kanbanBoards         KanbanBoard[]
-  fornecedores         Fornecedor[]
-  contasPagar          ContaPagar[]
-  contasReceber        ContaReceber[]
-  lancamentosCaixa     LancamentoCaixa[]
-  leads                Lead[]
-  oportunidades        Oportunidade[]
-  compras              Compra[]
-  estoqueMovimentacoes EstoqueMovimentacao[]
-  auditLogs            AuditLog[]
-  notasFiscais         NotaFiscal[]
-  entregas             Entrega[]
+  usuarios               UsuarioEmpresa[]
+  funcionarios           Funcionario[]
+  clientes               Cliente[]
+  insumos                Insumo[]
+  maquinas               Maquina[]
+  custosFixos            CustoFixo[]
+  servicos               ServicoProducao[]
+  produtoTemplates       ProdutoTemplate[]
+  configPrecificacao     ConfiguracaoPrecificacao?
+  orcamentos             Orcamento[]
+  ordensProducao         OrdemProducao[]
+  kanbanBoards           KanbanBoard[]
+  fornecedores           Fornecedor[]
+  contasPagar            ContaPagar[]
+  contasReceber          ContaReceber[]
+  lancamentosCaixa       LancamentoCaixa[]
+  leads                  Lead[]
+  oportunidades          Oportunidade[]
+  compras                Compra[]
+  estoqueMovimentacoes   EstoqueMovimentacao[]
+  auditLogs              AuditLog[]
+  notasFiscais           NotaFiscal[]
+  entregas               Entrega[]
+  configuracoesDocumento ConfiguracaoDocumentoPdf[]
 }
 
 model Usuario {
@@ -565,23 +566,25 @@ enum PrioridadeOP {
 }
 
 model OrdemProducao {
-  id           String       @id @default(cuid())
-  empresaId    String
-  orcamentoId  String       @unique
-  boardId      String
-  colunaId     String
-  numero       Int
-  posicao      Int          @default(0)
-  prioridade   PrioridadeOP @default(NORMAL)
-  prazoEntrega DateTime?
-  observacoes  String?
-  criadoEm     DateTime     @default(now())
-  concluidoEm  DateTime?
+  id               String       @id @default(cuid())
+  empresaId        String
+  orcamentoId      String       @unique
+  boardId          String
+  colunaId         String
+  numero           Int
+  posicao          Int          @default(0)
+  prioridade       PrioridadeOP @default(NORMAL)
+  prazoEntrega     DateTime?
+  observacoes      String?
+  linkPublicoToken String?      @unique
+  criadoEm         DateTime     @default(now())
+  concluidoEm      DateTime?
 
-  empresa      Empresa                    @relation(fields: [empresaId], references: [id], onDelete: Cascade)
-  orcamento    Orcamento                  @relation(fields: [orcamentoId], references: [id])
-  board        KanbanBoard                @relation(fields: [boardId], references: [id])
-  coluna       KanbanColuna               @relation(fields: [colunaId], references: [id])
+  empresa   Empresa      @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  orcamento Orcamento    @relation(fields: [orcamentoId], references: [id])
+  board     KanbanBoard  @relation(fields: [boardId], references: [id])
+  coluna    KanbanColuna @relation(fields: [colunaId], references: [id])
+
   etapas       OrdemProducaoEtapa[]
   responsaveis OrdemProducaoResponsavel[]
   arquivos     ArquivoArte[]
@@ -774,6 +777,31 @@ model LancamentoCaixa {
   empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
 
   @@index([empresaId, data])
+}
+
+// ============ DOCUMENTOS / PDF ============
+
+/**
+ * Configuração de layout dos PDFs gerados pelo sistema, por empresa e tipo de
+ * documento — controla qual "modelo" de uma biblioteca fixa de templates React
+ * é usado, quais blocos opcionais aparecem e a ordem dos blocos reordenáveis.
+ * blocosVisiveis/ordemExtras ficam em Json (em vez de colunas fixas) porque a
+ * lista de blocos toggleáveis tende a crescer sem precisar de nova migração.
+ */
+model ConfiguracaoDocumentoPdf {
+  id             String   @id @default(cuid())
+  empresaId      String
+  tipo           String // "ORCAMENTO" | "ORDEM_PRODUCAO"
+  template       String   @default("PADRAO")
+  blocosVisiveis Json     @default("{}")
+  ordemExtras    Json     @default("[]")
+  textoRodape    String?
+  criadoEm       DateTime @default(now())
+  atualizadoEm   DateTime @updatedAt
+
+  empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+
+  @@unique([empresaId, tipo])
 }
 
 // ============ NOTAS FISCAIS ============
