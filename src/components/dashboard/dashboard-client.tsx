@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowUp, ArrowDown } from "lucide-react";
+import { ArrowUp, ArrowDown, TrendingUp, TrendingDown, Clock, AlertTriangle, FileText, Factory, Boxes } from "lucide-react";
 import { Line, LineChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { KpiCard } from "@/components/ui/kpi-card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatCentavos, cn } from "@/lib/utils";
 import type { PapelUsuario } from "@/generated/prisma/enums";
@@ -102,85 +103,74 @@ export function DashboardClient({
 
       {podeVerFinanceiro && (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-muted-foreground text-sm font-normal">
-                Faturamento ({PERIODO_LABEL[dados.periodo].toLowerCase()})
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-1">
-              <div className="text-xl font-semibold text-emerald-600">{formatCentavos(dados.faturamentoMesCentavos)}</div>
-              <Variacao atual={dados.faturamentoMesCentavos} anterior={dados.faturamentoAnteriorCentavos} />
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-muted-foreground text-sm font-normal">
-                Despesas ({PERIODO_LABEL[dados.periodo].toLowerCase()})
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-1">
-              <div className="text-xl font-semibold text-red-600">{formatCentavos(dados.despesasMesCentavos)}</div>
-              <Variacao atual={dados.despesasMesCentavos} anterior={dados.despesasAnteriorCentavos} inverterCor />
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-muted-foreground text-sm font-normal">A vencer (7 dias)</CardTitle>
-            </CardHeader>
-            <CardContent className="text-xl font-semibold">
-              {formatCentavos(dados.aVencer7Dias.receberCentavos + dados.aVencer7Dias.pagarCentavos)}
-            </CardContent>
-          </Card>
-          <Card className={dados.atrasadas.receberQuantidade + dados.atrasadas.pagarQuantidade > 0 ? "border-destructive" : ""}>
-            <CardHeader>
-              <CardTitle className="text-muted-foreground text-sm font-normal">Contas atrasadas</CardTitle>
-            </CardHeader>
-            <CardContent className="text-xl font-semibold">
-              {formatCentavos(dados.atrasadas.receberCentavos + dados.atrasadas.pagarCentavos)}
-              <span className="text-muted-foreground ml-2 text-sm font-normal">
-                ({dados.atrasadas.receberQuantidade + dados.atrasadas.pagarQuantidade})
-              </span>
-            </CardContent>
-          </Card>
+          <KpiCard
+            icon={TrendingUp}
+            tone="emerald"
+            pill="Resultado"
+            title={`Faturamento (${PERIODO_LABEL[dados.periodo].toLowerCase()})`}
+            value={formatCentavos(dados.faturamentoMesCentavos)}
+          >
+            <Variacao atual={dados.faturamentoMesCentavos} anterior={dados.faturamentoAnteriorCentavos} />
+          </KpiCard>
+          <KpiCard
+            icon={TrendingDown}
+            tone="rose"
+            pill="Despesas"
+            title={`Despesas (${PERIODO_LABEL[dados.periodo].toLowerCase()})`}
+            value={formatCentavos(dados.despesasMesCentavos)}
+          >
+            <Variacao atual={dados.despesasMesCentavos} anterior={dados.despesasAnteriorCentavos} inverterCor />
+          </KpiCard>
+          <KpiCard
+            icon={Clock}
+            tone="blue"
+            pill="Financeiro"
+            title="A vencer (7 dias)"
+            value={formatCentavos(dados.aVencer7Dias.receberCentavos + dados.aVencer7Dias.pagarCentavos)}
+          />
+          <KpiCard
+            icon={AlertTriangle}
+            tone={dados.atrasadas.receberQuantidade + dados.atrasadas.pagarQuantidade > 0 ? "rose" : "emerald"}
+            pill="Atenção"
+            title="Contas atrasadas"
+            value={
+              <>
+                {formatCentavos(dados.atrasadas.receberCentavos + dados.atrasadas.pagarCentavos)}
+                <span className="text-muted-foreground ml-2 text-sm font-normal">
+                  ({dados.atrasadas.receberQuantidade + dados.atrasadas.pagarQuantidade})
+                </span>
+              </>
+            }
+          />
         </div>
       )}
 
       {(podeVerVendas || podeVerProducao) && (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           {podeVerVendas && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-muted-foreground text-sm font-normal">Orçamentos pendentes</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-xl font-semibold">{dados.orcamentosPendentes.quantidade}</div>
-                <div className="text-muted-foreground text-sm">{formatCentavos(dados.orcamentosPendentes.totalCentavos)}</div>
-              </CardContent>
-            </Card>
+            <KpiCard
+              icon={FileText}
+              tone="violet"
+              pill="Comercial"
+              title="Orçamentos pendentes"
+              value={dados.orcamentosPendentes.quantidade}
+              href="/orcamentos"
+            >
+              <span className="text-muted-foreground text-sm">{formatCentavos(dados.orcamentosPendentes.totalCentavos)}</span>
+            </KpiCard>
           )}
           {podeVerProducao && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-muted-foreground text-sm font-normal">OPs em produção</CardTitle>
-              </CardHeader>
-              <CardContent className="text-xl font-semibold">{dados.ordensEmAberto}</CardContent>
-            </Card>
+            <KpiCard icon={Factory} tone="cyan" pill="Produção" title="OPs em produção" value={dados.ordensEmAberto} href="/pcp/quadro" />
           )}
           {podeVerProducao && dados.materiaisEstoqueBaixo > 0 && (
-            <Card className="border-amber-500/40">
-              <CardHeader>
-                <CardTitle className="text-muted-foreground text-sm font-normal">Estoque baixo</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-xl font-semibold text-amber-600 dark:text-amber-400">
-                  {dados.materiaisEstoqueBaixo}
-                </div>
-                <Link href="/precificacao/materiais?estoqueBaixo=1" className="text-muted-foreground text-sm underline">
-                  Ver materiais
-                </Link>
-              </CardContent>
-            </Card>
+            <KpiCard
+              icon={Boxes}
+              tone="amber"
+              pill="Alerta"
+              title="Estoque baixo"
+              value={dados.materiaisEstoqueBaixo}
+              href="/precificacao/materiais?estoqueBaixo=1"
+            />
           )}
         </div>
       )}
