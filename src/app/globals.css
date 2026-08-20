@@ -7,9 +7,9 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-sans);
+  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+  --font-heading: var(--font-display), var(--font-plex-sans), ui-sans-serif, sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -48,79 +48,85 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/*
+ * Paleta "tinta de impressão": fundo cor de papel não-couché, preto de
+ * imprensa (rich black) como texto, e um rubi/magenta de tinta spot como cor
+ * primária — uma das quatro tintas de processo (CMYK) desta empresa de
+ * comunicação visual, no lugar do azul genérico de SaaS. As cores de
+ * gráfico/status seguem o mesmo raciocínio (ciano, amarelo, verde de
+ * aprovação, violeta) mas ficam desacopladas da cor de destaque.
+ */
 :root {
-  --background: oklch(0.99 0.003 260);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0 / 0.78);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.546 0.215 262.9);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.623 0.214 259.8 / 0.45);
-  --chart-1: oklch(0.623 0.214 259.8);
-  --chart-2: oklch(0.6 0.13 195);
-  --chart-3: oklch(0.65 0.16 45);
-  --chart-4: oklch(0.6 0.15 145);
-  --chart-5: oklch(0.6 0.18 300);
-  --radius: 0.75rem;
-  --sidebar: oklch(0.99 0 0 / 0.55);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.546 0.215 262.9);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0 0 0 / 0.06);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(1 0 0 / 0.5);
-  --sidebar-ring: oklch(0.623 0.214 259.8 / 0.45);
-  --glow-1: oklch(0.82 0.1 250 / 0.32);
-  --glow-2: oklch(0.85 0.12 320 / 0.24);
-  --glow-3: oklch(0.86 0.11 190 / 0.22);
+  --background: oklch(0.984 0.006 78);
+  --foreground: oklch(0.19 0.014 280);
+  --card: oklch(0.995 0.003 78);
+  --card-foreground: oklch(0.19 0.014 280);
+  --popover: oklch(0.995 0.003 78 / 0.86);
+  --popover-foreground: oklch(0.19 0.014 280);
+  --primary: oklch(0.552 0.232 358);
+  --primary-foreground: oklch(0.99 0.005 78);
+  --secondary: oklch(0.955 0.008 78);
+  --secondary-foreground: oklch(0.24 0.014 280);
+  --muted: oklch(0.955 0.008 78);
+  --muted-foreground: oklch(0.48 0.016 275);
+  --accent: oklch(0.955 0.008 78);
+  --accent-foreground: oklch(0.24 0.014 280);
+  --destructive: oklch(0.577 0.22 26);
+  --border: oklch(0.19 0.014 280 / 0.11);
+  --input: oklch(0.19 0.014 280 / 0.14);
+  --ring: oklch(0.552 0.232 358 / 0.45);
+  --chart-1: oklch(0.552 0.232 358);
+  --chart-2: oklch(0.62 0.135 219);
+  --chart-3: oklch(0.75 0.16 92);
+  --chart-4: oklch(0.6 0.15 152);
+  --chart-5: oklch(0.56 0.19 302);
+  --radius: 0.5rem;
+  --sidebar: oklch(0.19 0.014 280 / 0.94);
+  --sidebar-foreground: oklch(0.97 0.006 78);
+  --sidebar-primary: oklch(0.6 0.22 358);
+  --sidebar-primary-foreground: oklch(0.99 0.005 78);
+  --sidebar-accent: oklch(1 0 0 / 0.07);
+  --sidebar-accent-foreground: oklch(0.99 0.005 78);
+  --sidebar-border: oklch(1 0 0 / 0.09);
+  --sidebar-ring: oklch(0.6 0.22 358 / 0.5);
+  --texture-dot: oklch(0.19 0.014 280 / 0.05);
+  --texture-dot-sidebar: oklch(1 0 0 / 0.05);
 }
 
 .dark {
-  --background: oklch(0.145 0.005 260);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.22 0.005 260 / 0.72);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.65 0.19 259.8);
-  --primary-foreground: oklch(0.145 0.005 260);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
+  --background: oklch(0.155 0.012 280);
+  --foreground: oklch(0.97 0.006 78);
+  --card: oklch(0.2 0.013 280);
+  --card-foreground: oklch(0.97 0.006 78);
+  --popover: oklch(0.21 0.013 280 / 0.82);
+  --popover-foreground: oklch(0.97 0.006 78);
+  --primary: oklch(0.685 0.2 358);
+  --primary-foreground: oklch(0.15 0.012 280);
+  --secondary: oklch(0.275 0.012 280);
+  --secondary-foreground: oklch(0.97 0.006 78);
+  --muted: oklch(0.275 0.012 280);
+  --muted-foreground: oklch(0.7 0.012 275);
+  --accent: oklch(0.275 0.012 280);
+  --accent-foreground: oklch(0.97 0.006 78);
+  --destructive: oklch(0.7 0.19 24);
+  --border: oklch(1 0 0 / 11%);
   --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.65 0.19 259.8 / 0.5);
-  --chart-1: oklch(0.65 0.19 259.8);
-  --chart-2: oklch(0.65 0.13 195);
-  --chart-3: oklch(0.7 0.16 45);
-  --chart-4: oklch(0.65 0.15 145);
-  --chart-5: oklch(0.65 0.18 300);
-  --sidebar: oklch(0.19 0.006 260 / 0.55);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.65 0.19 259.8);
-  --sidebar-primary-foreground: oklch(0.145 0.005 260);
-  --sidebar-accent: oklch(1 0 0 / 0.06);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --ring: oklch(0.685 0.2 358 / 0.5);
+  --chart-1: oklch(0.685 0.2 358);
+  --chart-2: oklch(0.7 0.13 219);
+  --chart-3: oklch(0.78 0.15 92);
+  --chart-4: oklch(0.66 0.15 152);
+  --chart-5: oklch(0.68 0.18 302);
+  --sidebar: oklch(0.115 0.012 280 / 0.92);
+  --sidebar-foreground: oklch(0.97 0.006 78);
+  --sidebar-primary: oklch(0.685 0.2 358);
+  --sidebar-primary-foreground: oklch(0.15 0.012 280);
+  --sidebar-accent: oklch(1 0 0 / 0.07);
+  --sidebar-accent-foreground: oklch(0.97 0.006 78);
   --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.65 0.19 259.8 / 0.5);
-  --glow-1: oklch(0.5 0.14 250 / 0.22);
-  --glow-2: oklch(0.48 0.16 320 / 0.18);
-  --glow-3: oklch(0.5 0.13 190 / 0.16);
+  --sidebar-ring: oklch(0.685 0.2 358 / 0.5);
+  --texture-dot: oklch(1 0 0 / 0.04);
+  --texture-dot-sidebar: oklch(1 0 0 / 0.045);
 }
 
 @layer base {
@@ -130,15 +136,22 @@
   body {
     @apply text-foreground;
     background-color: var(--background);
-    background-image:
-      radial-gradient(680px circle at 6% -10%, var(--glow-1), transparent 60%),
-      radial-gradient(580px circle at 96% 6%, var(--glow-2), transparent 60%),
-      radial-gradient(680px circle at 30% 115%, var(--glow-3), transparent 60%);
-    background-repeat: no-repeat;
+    /* Trama de meio-tom (halftone) — a mesma retícula de pontos que uma
+       chapa CMYK usa para simular cor contínua, aqui quase imperceptível,
+       substituindo os blobs de gradiente genéricos de dashboard SaaS. */
+    background-image: radial-gradient(var(--texture-dot) 1px, transparent 1px);
+    background-size: 15px 15px;
     background-attachment: fixed;
   }
   html {
     @apply font-sans;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-heading);
+    letter-spacing: -0.01em;
   }
 }
 
@@ -149,4 +162,35 @@
 .bg-sidebar {
   backdrop-filter: blur(24px) saturate(180%);
   -webkit-backdrop-filter: blur(24px) saturate(180%);
+}
+
+/* A mesma trama de meio-tom, um pouco mais visível, por trás da navegação —
+   a superfície que mais carrega a identidade da marca. */
+.bg-sidebar {
+  background-image: radial-gradient(var(--texture-dot-sidebar) 1px, transparent 1px);
+  background-size: 14px 14px;
+}
+
+/* Miras de registro "entrando em registro" — toca uma vez quando o shell
+   monta, como as marcas de alinhamento de chapas CMYK convergindo. Ignorado
+   se o usuário prefere menos movimento. */
+@keyframes registro-convergir {
+  from {
+    opacity: 0;
+    transform: scale(1.6) rotate(-8deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.marca-registro {
+  animation: registro-convergir 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marca-registro {
+    animation: none;
+  }
 }
