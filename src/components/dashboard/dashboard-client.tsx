@@ -7,7 +7,7 @@ import { Line, LineChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YA
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { KpiCard } from "@/components/ui/kpi-card";
-import { RegistrationMark } from "@/components/ui/registration-mark";
+import { AppIconMark } from "@/components/ui/app-icon-mark";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatCentavos, cn } from "@/lib/utils";
 import type { PapelUsuario } from "@/generated/prisma/enums";
@@ -83,7 +83,7 @@ export function DashboardClient({
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <RegistrationMark animar className="text-primary size-8 shrink-0" />
+          <AppIconMark animar className="size-10 shrink-0" />
           <div>
             <h1 className="text-3xl leading-tight font-bold">Olá, {usuarioNome}</h1>
             <p className="text-muted-foreground">Visão geral de {empresaNome}</p>

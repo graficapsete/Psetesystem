@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { SidebarNav } from "@/components/layout/sidebar-nav";
 import { Topbar } from "@/components/layout/topbar";
 import { CommandPalette } from "@/components/layout/command-palette";
-import { RegistrationMark } from "@/components/ui/registration-mark";
+import { AppIconMark } from "@/components/ui/app-icon-mark";
 import { cn } from "@/lib/utils";
 import type { PapelUsuario } from "@/generated/prisma/enums";
 
@@ -63,11 +63,11 @@ export function AppShell({
       >
         <div className={cn("mb-4 flex items-center px-4", rail ? "justify-center" : "justify-between gap-2")}>
           {rail ? (
-            <RegistrationMark animar className="text-sidebar-primary size-5 shrink-0" />
+            <AppIconMark animar className="size-7 shrink-0" />
           ) : (
-            <span className="flex items-center gap-2">
-              <RegistrationMark animar className="text-sidebar-primary size-5 shrink-0" />
-              <span className="font-heading text-xl leading-none font-bold tracking-tight">Sistema Psete</span>
+            <span className="flex items-center gap-2.5">
+              <AppIconMark animar className="size-7 shrink-0" />
+              <span className="text-xl leading-none font-semibold tracking-tight">Sistema Psete</span>
             </span>
           )}
           <Button

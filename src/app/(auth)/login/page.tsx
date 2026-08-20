@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { RegistrationMark } from "@/components/ui/registration-mark";
+import { AppIconMark } from "@/components/ui/app-icon-mark";
 import { loginSchema, type LoginInput } from "@/lib/validators/auth.schema";
 
 export default function LoginPage() {
@@ -51,8 +51,8 @@ export default function LoginPage() {
     <Card className="bg-popover shadow-xl">
       <CardHeader>
         <div className="mb-1 flex items-center gap-2">
-          <RegistrationMark animar className="text-primary size-6 shrink-0" />
-          <span className="font-heading text-lg leading-none font-bold tracking-tight">Sistema Psete</span>
+          <AppIconMark animar className="size-8 shrink-0" />
+          <span className="text-lg leading-none font-semibold tracking-tight">Sistema Psete</span>
         </div>
         <CardTitle>Entrar</CardTitle>
         <CardDescription>Acesse o sistema de gestão</CardDescription>
