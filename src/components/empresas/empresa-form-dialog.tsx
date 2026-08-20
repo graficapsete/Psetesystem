@@ -15,9 +15,17 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { empresaSchema, type EmpresaInput } from "@/lib/validators/empresa.schema";
+import { empresaSchema, REGIMES_TRIBUTARIOS, type EmpresaInput } from "@/lib/validators/empresa.schema";
 import { useCreateEmpresa, useUpdateEmpresa, type EmpresaListItem } from "@/hooks/use-empresas";
+
+const REGIME_LABEL: Record<(typeof REGIMES_TRIBUTARIOS)[number], string> = {
+  MEI: "MEI",
+  SIMPLES_NACIONAL: "Simples Nacional",
+  LUCRO_PRESUMIDO: "Lucro Presumido",
+  LUCRO_REAL: "Lucro Real",
+};
 
 const VAZIO: EmpresaInput = {
   razaoSocial: "",
@@ -26,6 +34,9 @@ const VAZIO: EmpresaInput = {
   email: "",
   telefone: "",
   endereco: "",
+  regimeTributario: "",
+  inscricaoEstadual: "",
+  inscricaoMunicipal: "",
 };
 
 export function EmpresaFormDialog({
@@ -50,6 +61,9 @@ export function EmpresaFormDialog({
           email: empresa.email ?? "",
           telefone: empresa.telefone ?? "",
           endereco: empresa.endereco ?? "",
+          regimeTributario: (empresa.regimeTributario as EmpresaInput["regimeTributario"]) ?? "",
+          inscricaoEstadual: empresa.inscricaoEstadual ?? "",
+          inscricaoMunicipal: empresa.inscricaoMunicipal ?? "",
         }
       : VAZIO,
   });
@@ -65,6 +79,9 @@ export function EmpresaFormDialog({
               email: empresa.email ?? "",
               telefone: empresa.telefone ?? "",
               endereco: empresa.endereco ?? "",
+              regimeTributario: (empresa.regimeTributario as EmpresaInput["regimeTributario"]) ?? "",
+              inscricaoEstadual: empresa.inscricaoEstadual ?? "",
+              inscricaoMunicipal: empresa.inscricaoMunicipal ?? "",
             }
           : VAZIO,
       );
@@ -181,6 +198,62 @@ export function EmpresaFormDialog({
                 </FormItem>
               )}
             />
+            <FormField
+              control={form.control}
+              name="regimeTributario"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Regime tributário</FormLabel>
+                  <Select
+                    onValueChange={(v) => field.onChange(v === "NENHUM" ? "" : v)}
+                    value={field.value || "NENHUM"}
+                  >
+                    <FormControl>
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      <SelectItem value="NENHUM">Não informado</SelectItem>
+                      {REGIMES_TRIBUTARIOS.map((r) => (
+                        <SelectItem key={r} value={r}>
+                          {REGIME_LABEL[r]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <div className="grid grid-cols-2 gap-4">
+              <FormField
+                control={form.control}
+                name="inscricaoEstadual"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Inscrição estadual</FormLabel>
+                    <FormControl>
+                      <Input {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="inscricaoMunicipal"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Inscrição municipal</FormLabel>
+                    <FormControl>
+                      <Input {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
             <DialogFooter>
               <Button type="submit" disabled={salvando}>
                 {salvando ? "Salvando..." : "Salvar"}

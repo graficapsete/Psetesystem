@@ -11,6 +11,9 @@ export interface EmpresaListItem {
   email: string | null;
   telefone: string | null;
   endereco: string | null;
+  regimeTributario: string | null;
+  inscricaoEstadual: string | null;
+  inscricaoMunicipal: string | null;
   ativo: boolean;
 }
 

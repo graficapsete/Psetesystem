@@ -70,3 +70,14 @@ export function setFuncionarioAtivo(empresaId: string, id: string, ativo: boolea
     data: { ativo },
   });
 }
+
+export async function resetarSenhaFuncionario(empresaId: string, funcionarioId: string, novaSenha: string) {
+  const funcionario = await prisma.funcionario.findFirst({ where: { id: funcionarioId, empresaId } });
+  if (!funcionario) throw new Error("Funcionário não encontrado");
+  if (!funcionario.usuarioId) throw new Error("Este funcionário não tem acesso ao sistema");
+
+  await prisma.usuario.update({
+    where: { id: funcionario.usuarioId },
+    data: { senhaHash: await hashPassword(novaSenha) },
+  });
+}

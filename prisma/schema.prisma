@@ -24,16 +24,19 @@ enum PapelUsuario {
 }
 
 model Empresa {
-  id           String   @id @default(cuid())
-  razaoSocial  String
-  nomeFantasia String
-  cnpj         String   @unique
-  email        String?
-  telefone     String?
-  endereco     String?
-  ativo        Boolean  @default(true)
-  criadoEm     DateTime @default(now())
-  atualizadoEm DateTime @updatedAt
+  id                 String   @id @default(cuid())
+  razaoSocial        String
+  nomeFantasia       String
+  cnpj               String   @unique
+  email              String?
+  telefone           String?
+  endereco           String?
+  regimeTributario   String? // "MEI" | "SIMPLES_NACIONAL" | "LUCRO_PRESUMIDO" | "LUCRO_REAL"
+  inscricaoEstadual  String?
+  inscricaoMunicipal String?
+  ativo              Boolean  @default(true)
+  criadoEm           DateTime @default(now())
+  atualizadoEm       DateTime @updatedAt
 
   usuarios             UsuarioEmpresa[]
   funcionarios         Funcionario[]
@@ -90,7 +93,7 @@ model AuditLog {
   descricao   String
   criadoEm    DateTime @default(now())
 
-  empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  empresa Empresa  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
   usuario Usuario? @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
 
   @@index([empresaId, criadoEm])
@@ -189,7 +192,7 @@ model ClienteEndereco {
   uf          String
   cep         String?
 
-  cliente Cliente @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  cliente           Cliente     @relation(fields: [clienteId], references: [id], onDelete: Cascade)
   orcamentosEntrega Orcamento[]
 
   @@index([clienteId])
@@ -395,52 +398,52 @@ enum StatusOrcamento {
 }
 
 model Orcamento {
-  id                 String          @id @default(cuid())
-  empresaId          String
-  clienteId          String
-  vendedorId         String
-  atendenteId        String?
-  enderecoEntregaId  String?
-  numero             Int
-  versao             Int             @default(1)
-  orcamentoOrigemId  String?
-  status             StatusOrcamento @default(RASCUNHO)
-  validadeDias       Int             @default(15)
-  observacoes        String? // observações para o cliente (exibidas no link público / PDF)
-  observacoesProducao   String?
-  observacoesFinanceiro String?
-  trabalho           String?
-  logistica          String? // "Instalado" | "Retirada" | "Entrega" | outro texto livre
-  campanha           String?
-  formaPagamento     String?
-  condicoesPagamento String?
-  tipoFaturamento    String?
-  margemLucro        Float
-  impostoPercentual  Float
-  comissaoPercentual Float
-  overheadPercentual Float           @default(0.1)
-  tarifaFinanceiraPercentual Float   @default(0)
-  subtotalCentavos   Int
-  descontoCentavos   Int             @default(0)
-  totalCentavos      Int
-  linkPublicoToken   String?         @unique
-  respondidoEm       DateTime?
-  criadoEm           DateTime        @default(now())
-  atualizadoEm       DateTime        @updatedAt
-  aprovadoEm         DateTime?
+  id                         String          @id @default(cuid())
+  empresaId                  String
+  clienteId                  String
+  vendedorId                 String
+  atendenteId                String?
+  enderecoEntregaId          String?
+  numero                     Int
+  versao                     Int             @default(1)
+  orcamentoOrigemId          String?
+  status                     StatusOrcamento @default(RASCUNHO)
+  validadeDias               Int             @default(15)
+  observacoes                String? // observações para o cliente (exibidas no link público / PDF)
+  observacoesProducao        String?
+  observacoesFinanceiro      String?
+  trabalho                   String?
+  logistica                  String? // "Instalado" | "Retirada" | "Entrega" | outro texto livre
+  campanha                   String?
+  formaPagamento             String?
+  condicoesPagamento         String?
+  tipoFaturamento            String?
+  margemLucro                Float
+  impostoPercentual          Float
+  comissaoPercentual         Float
+  overheadPercentual         Float           @default(0.1)
+  tarifaFinanceiraPercentual Float           @default(0)
+  subtotalCentavos           Int
+  descontoCentavos           Int             @default(0)
+  totalCentavos              Int
+  linkPublicoToken           String?         @unique
+  respondidoEm               DateTime?
+  criadoEm                   DateTime        @default(now())
+  atualizadoEm               DateTime        @updatedAt
+  aprovadoEm                 DateTime?
 
-  empresa         Empresa                 @relation(fields: [empresaId], references: [id], onDelete: Cascade)
-  cliente         Cliente                 @relation(fields: [clienteId], references: [id])
-  vendedor        Funcionario             @relation("Vendedor", fields: [vendedorId], references: [id])
-  atendente       Funcionario?            @relation("Atendente", fields: [atendenteId], references: [id])
-  enderecoEntrega ClienteEndereco?        @relation(fields: [enderecoEntregaId], references: [id])
-  itens           OrcamentoItem[]
-  comissionados   OrcamentoComissionado[]
+  empresa          Empresa                   @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  cliente          Cliente                   @relation(fields: [clienteId], references: [id])
+  vendedor         Funcionario               @relation("Vendedor", fields: [vendedorId], references: [id])
+  atendente        Funcionario?              @relation("Atendente", fields: [atendenteId], references: [id])
+  enderecoEntrega  ClienteEndereco?          @relation(fields: [enderecoEntregaId], references: [id])
+  itens            OrcamentoItem[]
+  comissionados    OrcamentoComissionado[]
   custosAdicionais OrcamentoCustoAdicional[]
-  arquivos        OrcamentoArquivo[]
-  ordemProducao   OrdemProducao?
-  contasReceber   ContaReceber[]
-  visualizacoes   OrcamentoVisualizacao[]
+  arquivos         OrcamentoArquivo[]
+  ordemProducao    OrdemProducao?
+  contasReceber    ContaReceber[]
+  visualizacoes    OrcamentoVisualizacao[]
 
   @@unique([empresaId, numero])
   @@index([empresaId, status])
@@ -610,14 +613,14 @@ model ApontamentoProducao {
 }
 
 model ArquivoArte {
-  id             String   @id @default(cuid())
+  id              String   @id @default(cuid())
   ordemProducaoId String
-  nomeArquivo    String
-  nomeArmazenado String
-  mimeType       String
-  tamanhoBytes   Int
-  enviadoPorId   String?
-  criadoEm       DateTime @default(now())
+  nomeArquivo     String
+  nomeArmazenado  String
+  mimeType        String
+  tamanhoBytes    Int
+  enviadoPorId    String?
+  criadoEm        DateTime @default(now())
 
   ordemProducao OrdemProducao @relation(fields: [ordemProducaoId], references: [id], onDelete: Cascade)
   enviadoPor    Usuario?      @relation(fields: [enviadoPorId], references: [id])

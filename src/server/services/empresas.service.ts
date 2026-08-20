@@ -26,6 +26,9 @@ export async function createEmpresa(data: EmpresaInput, criadoPorUsuarioId: stri
         email: data.email || null,
         telefone: data.telefone || null,
         endereco: data.endereco || null,
+        regimeTributario: data.regimeTributario || null,
+        inscricaoEstadual: data.inscricaoEstadual || null,
+        inscricaoMunicipal: data.inscricaoMunicipal || null,
       },
     });
 
@@ -73,6 +76,9 @@ export function updateEmpresa(id: string, data: EmpresaInput) {
       email: data.email || null,
       telefone: data.telefone || null,
       endereco: data.endereco || null,
+      regimeTributario: data.regimeTributario || null,
+      inscricaoEstadual: data.inscricaoEstadual || null,
+      inscricaoMunicipal: data.inscricaoMunicipal || null,
     },
   });
 }

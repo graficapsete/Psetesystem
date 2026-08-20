@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { LogOut, ChevronDown, Search } from "lucide-react";
@@ -91,7 +92,9 @@ export function Topbar({
       </Button>
 
       <div className="flex items-center gap-1">
-        <span className="text-muted-foreground mr-2 text-sm">{usuarioNome}</span>
+        <Link href="/minha-conta" className="text-muted-foreground hover:text-foreground mr-2 text-sm underline-offset-2 hover:underline">
+          {usuarioNome}
+        </Link>
         <NotificacoesBell />
         <ThemeToggle />
         <Button variant="ghost" size="icon" onClick={sair} title="Sair">

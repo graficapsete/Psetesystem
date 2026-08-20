@@ -20,6 +20,9 @@ export default async function EmpresasPage() {
         email: e.email,
         telefone: e.telefone,
         endereco: e.endereco,
+        regimeTributario: e.regimeTributario,
+        inscricaoEstadual: e.inscricaoEstadual,
+        inscricaoMunicipal: e.inscricaoMunicipal,
         ativo: e.ativo,
       }))}
       empresaAtivaId={session.empresaId}
