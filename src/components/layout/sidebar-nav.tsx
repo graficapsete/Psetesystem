@@ -25,6 +25,7 @@ import {
   ShoppingCart,
   LayoutGrid,
   History,
+  ScrollText,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { PapelUsuario } from "@/generated/prisma/enums";
@@ -101,6 +102,12 @@ export const NAV_GROUPS: NavGroup[] = [
         label: "Compras",
         icon: ShoppingCart,
         papeis: ["ADMIN", "FINANCEIRO"],
+      },
+      {
+        href: "/notas-fiscais",
+        label: "Notas Fiscais",
+        icon: ScrollText,
+        papeis: ["ADMIN", "FINANCEIRO", "VENDEDOR"],
       },
     ],
   },

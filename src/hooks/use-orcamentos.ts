@@ -75,7 +75,7 @@ export interface OrcamentoDetalhe extends OrcamentoListItem {
   tarifaFinanceiraPercentual: number;
   subtotalCentavos: number;
   descontoCentavos: number;
-  cliente: { id: string; nome: string; documento: string };
+  cliente: { id: string; nome: string; documento: string; celular: string | null; telefone: string | null };
   vendedor: { id: string; nome: string };
   atendente: { id: string; nome: string } | null;
   enderecoEntrega: {

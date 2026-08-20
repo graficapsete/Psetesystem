@@ -19,7 +19,7 @@ export function getOrcamento(empresaId: string, id: string) {
   return prisma.orcamento.findFirst({
     where: { id, empresaId },
     include: {
-      cliente: { select: { id: true, nome: true, documento: true } },
+      cliente: { select: { id: true, nome: true, documento: true, celular: true, telefone: true } },
       vendedor: { select: { id: true, nome: true } },
       atendente: { select: { id: true, nome: true } },
       enderecoEntrega: true,

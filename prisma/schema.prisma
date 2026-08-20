@@ -59,6 +59,7 @@ model Empresa {
   compras              Compra[]
   estoqueMovimentacoes EstoqueMovimentacao[]
   auditLogs            AuditLog[]
+  notasFiscais         NotaFiscal[]
 }
 
 model Usuario {
@@ -74,6 +75,7 @@ model Usuario {
   arquivosEnviados          ArquivoArte[]
   arquivosOrcamentoEnviados OrcamentoArquivo[]
   auditLogs                 AuditLog[]
+  notasFiscaisRegistradas   NotaFiscal[]
 }
 
 /**
@@ -446,6 +448,7 @@ model Orcamento {
   ordemProducao    OrdemProducao?
   contasReceber    ContaReceber[]
   visualizacoes    OrcamentoVisualizacao[]
+  notasFiscais     NotaFiscal[]
 
   @@unique([empresaId, numero])
   @@index([empresaId, status])
@@ -714,9 +717,10 @@ model ContaReceber {
   numeroParcela   Int         @default(1)
   totalParcelas   Int         @default(1)
 
-  empresa   Empresa    @relation(fields: [empresaId], references: [id], onDelete: Cascade)
-  cliente   Cliente    @relation(fields: [clienteId], references: [id])
-  orcamento Orcamento? @relation(fields: [orcamentoId], references: [id])
+  empresa      Empresa      @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  cliente      Cliente      @relation(fields: [clienteId], references: [id])
+  orcamento    Orcamento?   @relation(fields: [orcamentoId], references: [id])
+  notasFiscais NotaFiscal[]
 
   @@index([empresaId, status])
   @@index([clienteId])
@@ -740,6 +744,41 @@ model LancamentoCaixa {
   empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
 
   @@index([empresaId, data])
+}
+
+// ============ NOTAS FISCAIS ============
+// Controle/registro de notas emitidas fora do sistema — a emissão real exige
+// certificado digital A1 contratado junto à SEFAZ, o que fica fora de escopo
+// aqui. Serve para vincular número/chave da nota já emitida ao orçamento e à
+// conta a receber correspondente, e guardar o XML/PDF anexado como comprovante.
+model NotaFiscal {
+  id             String   @id @default(cuid())
+  empresaId      String
+  orcamentoId    String?
+  contaReceberId String?
+  tipo           String // "NFE" | "NFSE"
+  numero         String
+  serie          String?
+  chaveAcesso    String?
+  valorCentavos  Int
+  dataEmissao    DateTime
+  status         String   @default("EMITIDA") // "EMITIDA" | "CANCELADA"
+  observacoes    String?
+  nomeArquivo    String?
+  nomeArmazenado String?
+  mimeType       String?
+  tamanhoBytes   Int?
+  criadoPorId    String?
+  criadoEm       DateTime @default(now())
+
+  empresa      Empresa       @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  orcamento    Orcamento?    @relation(fields: [orcamentoId], references: [id], onDelete: SetNull)
+  contaReceber ContaReceber? @relation(fields: [contaReceberId], references: [id], onDelete: SetNull)
+  criadoPor    Usuario?      @relation(fields: [criadoPorId], references: [id])
+
+  @@index([empresaId, criadoEm])
+  @@index([orcamentoId])
+  @@index([contaReceberId])
 }
 
 // ============ CRM (com estrutura pronta p/ WhatsApp) ============

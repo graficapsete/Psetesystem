@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   Download,
   Link2,
+  MessageCircle,
   Eye,
   Upload,
   Trash2,
@@ -133,23 +134,49 @@ export function OrcamentoDetalheClient({
   const converter = useConverterEmOrdemProducao(orcamento.id);
   const router = useRouter();
   const [gerandoLink, setGerandoLink] = useState(false);
+  const [gerandoWhatsApp, setGerandoWhatsApp] = useState(false);
+
+  async function gerarLinkPublico() {
+    const res = await fetch(`/api/orcamentos/${orcamento.id}/link`, { method: "POST" });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error ?? "Não foi possível gerar o link");
+    return `${window.location.origin}/orcamento/${data.token}` as string;
+  }
 
   async function copiarLinkPublico() {
     setGerandoLink(true);
     try {
-      const res = await fetch(`/api/orcamentos/${orcamento.id}/link`, { method: "POST" });
-      const data = await res.json();
-      if (!res.ok) {
-        toast.error(data.error ?? "Não foi possível gerar o link");
-        return;
-      }
-      const url = `${window.location.origin}/orcamento/${data.token}`;
+      const url = await gerarLinkPublico();
       await navigator.clipboard.writeText(url);
       toast.success("Link copiado! Envie para o cliente aprovar online.");
-    } catch {
-      toast.error("Erro ao gerar o link");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro ao gerar o link");
     } finally {
       setGerandoLink(false);
+    }
+  }
+
+  async function compartilharWhatsApp() {
+    setGerandoWhatsApp(true);
+    // Abre a aba de forma síncrona, ainda dentro do gesto de clique do usuário —
+    // se abrir só depois do await, o navegador trata como popup não solicitado e bloqueia.
+    // Sem "noopener" aqui de propósito: precisamos da referência para navegar a aba
+    // depois que o link for gerado (com noopener o retorno de window.open vem null).
+    const aba = window.open("", "_blank");
+    try {
+      const url = await gerarLinkPublico();
+      const mensagem = `Olá ${orcamento.cliente.nome}! Segue o orçamento #${orcamento.numero} no valor de ${formatCentavos(orcamento.totalCentavos)} para aprovação: ${url}`;
+      const telefoneBruto = orcamento.cliente.celular || orcamento.cliente.telefone || "";
+      const digitos = telefoneBruto.replace(/\D/g, "");
+      const telefone = digitos ? (digitos.startsWith("55") ? digitos : `55${digitos}`) : "";
+      const destino = `https://wa.me/${telefone}?text=${encodeURIComponent(mensagem)}`;
+      if (aba) aba.location.href = destino;
+      else window.open(destino, "_blank", "noopener,noreferrer");
+    } catch (error) {
+      aba?.close();
+      toast.error(error instanceof Error ? error.message : "Erro ao gerar o link");
+    } finally {
+      setGerandoWhatsApp(false);
     }
   }
 
@@ -281,9 +308,20 @@ export function OrcamentoDetalheClient({
               </a>
             </Button>
             {(orcamento.status === "ENVIADO" || orcamento.status === "APROVADO") && (
-              <Button variant="outline" size="icon" disabled={gerandoLink} onClick={copiarLinkPublico} title="Copiar link para o cliente">
-                <Link2 className="size-4" />
-              </Button>
+              <>
+                <Button variant="outline" size="icon" disabled={gerandoLink} onClick={copiarLinkPublico} title="Copiar link para o cliente">
+                  <Link2 className="size-4" />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  disabled={gerandoWhatsApp}
+                  onClick={compartilharWhatsApp}
+                  title="Enviar link por WhatsApp"
+                >
+                  <MessageCircle className="size-4" />
+                </Button>
+              </>
             )}
             {orcamento.status === "RASCUNHO" && (
               <Button disabled={atualizarStatus.isPending} onClick={() => mudarStatus("ENVIADO")}>
