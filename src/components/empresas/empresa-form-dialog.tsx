@@ -17,6 +17,8 @@ import {
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { CnpjLookupButton } from "@/components/ui/cnpj-lookup-button";
+import type { CnpjDados } from "@/hooks/use-cnpj-lookup";
 import { empresaSchema, REGIMES_TRIBUTARIOS, type EmpresaInput } from "@/lib/validators/empresa.schema";
 import { useCreateEmpresa, useUpdateEmpresa, type EmpresaListItem } from "@/hooks/use-empresas";
 
@@ -89,6 +91,27 @@ export function EmpresaFormDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  const cnpj = form.watch("cnpj");
+
+  function aplicarDadosCnpj(dados: CnpjDados) {
+    form.setValue("razaoSocial", dados.razaoSocial);
+    if (dados.nomeFantasia) form.setValue("nomeFantasia", dados.nomeFantasia);
+    if (dados.email) form.setValue("email", dados.email);
+    if (dados.telefone) form.setValue("telefone", dados.telefone);
+    if (dados.logradouro) {
+      const partes = [
+        [dados.logradouro, dados.numero].filter(Boolean).join(", "),
+        dados.complemento,
+        dados.bairro,
+        dados.cidade && dados.uf ? `${dados.cidade}/${dados.uf}` : dados.cidade,
+        dados.cep ? `CEP ${dados.cep}` : "",
+      ].filter(Boolean);
+      form.setValue("endereco", partes.join(" - "));
+    }
+    if (dados.mei) form.setValue("regimeTributario", "MEI");
+    else if (dados.simples) form.setValue("regimeTributario", "SIMPLES_NACIONAL");
+  }
+
   async function onSubmit(values: EmpresaInput) {
     try {
       if (empresa) {
@@ -150,9 +173,12 @@ export function EmpresaFormDialog({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>CNPJ</FormLabel>
-                  <FormControl>
-                    <Input placeholder="00.000.000/0000-00" {...field} />
-                  </FormControl>
+                  <div className="flex gap-2">
+                    <FormControl>
+                      <Input placeholder="00.000.000/0000-00" {...field} />
+                    </FormControl>
+                    <CnpjLookupButton cnpj={cnpj} onResult={aplicarDadosCnpj} />
+                  </div>
                   <FormMessage />
                 </FormItem>
               )}

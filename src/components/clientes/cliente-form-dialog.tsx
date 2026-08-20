@@ -18,7 +18,9 @@ import {
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { clienteSchema, type ClienteInput } from "@/lib/validators/cliente.schema";
+import { CnpjLookupButton } from "@/components/ui/cnpj-lookup-button";
+import type { CnpjDados } from "@/hooks/use-cnpj-lookup";
+import { clienteSchema, type ClienteEnderecoInput, type ClienteInput } from "@/lib/validators/cliente.schema";
 import { useCreateCliente, useUpdateCliente, type ClienteListItem } from "@/hooks/use-clientes";
 
 const VAZIO: ClienteInput = {
@@ -49,6 +51,7 @@ function paraInput(cliente: ClienteListItem): ClienteInput {
 
 export function ClienteFormDialog({ trigger, cliente }: { trigger: React.ReactNode; cliente?: ClienteListItem }) {
   const [open, setOpen] = useState(false);
+  const [enderecoBusca, setEnderecoBusca] = useState<Omit<ClienteEnderecoInput, "tipo"> | null>(null);
   const criar = useCreateCliente();
   const atualizar = useUpdateCliente(cliente?.id ?? "");
   const salvando = criar.isPending || atualizar.isPending;
@@ -58,12 +61,33 @@ export function ClienteFormDialog({ trigger, cliente }: { trigger: React.ReactNo
     defaultValues: cliente ? paraInput(cliente) : VAZIO,
   });
 
+  const tipoPessoa = form.watch("tipoPessoa");
+  const documento = form.watch("documento");
+
   useEffect(() => {
     if (open) {
       form.reset(cliente ? paraInput(cliente) : VAZIO);
+      setEnderecoBusca(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  function aplicarDadosCnpj(dados: CnpjDados) {
+    form.setValue("nome", dados.razaoSocial || dados.nomeFantasia);
+    if (dados.email) form.setValue("email", dados.email);
+    if (dados.telefone) form.setValue("telefone", dados.telefone);
+    if (dados.logradouro) {
+      setEnderecoBusca({
+        logradouro: dados.logradouro,
+        numero: dados.numero,
+        complemento: dados.complemento,
+        bairro: dados.bairro,
+        cidade: dados.cidade,
+        uf: dados.uf,
+        cep: dados.cep,
+      });
+    }
+  }
 
   async function onSubmit(values: ClienteInput) {
     try {
@@ -71,7 +95,18 @@ export function ClienteFormDialog({ trigger, cliente }: { trigger: React.ReactNo
         await atualizar.mutateAsync(values);
         toast.success("Cliente atualizado");
       } else {
-        await criar.mutateAsync(values);
+        const novo = await criar.mutateAsync(values);
+        if (enderecoBusca) {
+          try {
+            await fetch(`/api/clientes/${novo.id}/enderecos`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ tipo: "COBRANCA", ...enderecoBusca }),
+            });
+          } catch {
+            // endereço é complementar — não bloqueia o cadastro do cliente
+          }
+        }
         toast.success("Cliente cadastrado");
       }
       setOpen(false);
@@ -132,9 +167,14 @@ export function ClienteFormDialog({ trigger, cliente }: { trigger: React.ReactNo
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>CPF / CNPJ</FormLabel>
-                  <FormControl>
-                    <Input {...field} />
-                  </FormControl>
+                  <div className="flex gap-2">
+                    <FormControl>
+                      <Input {...field} />
+                    </FormControl>
+                    {tipoPessoa === "JURIDICA" && (
+                      <CnpjLookupButton cnpj={documento} onResult={aplicarDadosCnpj} />
+                    )}
+                  </div>
                   <FormMessage />
                 </FormItem>
               )}

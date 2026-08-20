@@ -18,6 +18,8 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { CnpjLookupButton } from "@/components/ui/cnpj-lookup-button";
+import type { CnpjDados } from "@/hooks/use-cnpj-lookup";
 import { fornecedorSchema, type FornecedorInput } from "@/lib/validators/financeiro.schema";
 import { useCreateFornecedor, useFornecedores, useToggleFornecedorAtivo, type Fornecedor } from "@/hooks/use-financeiro";
 
@@ -86,11 +88,18 @@ function NovoFornecedorDialog() {
   const [open, setOpen] = useState(false);
   const criar = useCreateFornecedor();
   const form = useForm<FornecedorInput>({ resolver: zodResolver(fornecedorSchema), defaultValues: VAZIO });
+  const documento = form.watch("documento");
 
   useEffect(() => {
     if (open) form.reset(VAZIO);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  function aplicarDadosCnpj(dados: CnpjDados) {
+    form.setValue("nome", dados.razaoSocial || dados.nomeFantasia);
+    if (dados.email) form.setValue("email", dados.email);
+    if (dados.telefone) form.setValue("telefone", dados.telefone);
+  }
 
   async function onSubmit(values: FornecedorInput) {
     try {
@@ -135,9 +144,12 @@ function NovoFornecedorDialog() {
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>CPF / CNPJ</FormLabel>
-                  <FormControl>
-                    <Input {...field} />
-                  </FormControl>
+                  <div className="flex gap-2">
+                    <FormControl>
+                      <Input {...field} />
+                    </FormControl>
+                    <CnpjLookupButton cnpj={documento ?? ""} onResult={aplicarDadosCnpj} />
+                  </div>
                   <FormMessage />
                 </FormItem>
               )}
