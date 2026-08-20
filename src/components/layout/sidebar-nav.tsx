@@ -26,6 +26,7 @@ import {
   LayoutGrid,
   History,
   ScrollText,
+  Landmark,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { PapelUsuario } from "@/generated/prisma/enums";
@@ -101,6 +102,12 @@ export const NAV_GROUPS: NavGroup[] = [
         href: "/financeiro/compras",
         label: "Compras",
         icon: ShoppingCart,
+        papeis: ["ADMIN", "FINANCEIRO"],
+      },
+      {
+        href: "/financeiro/conciliacao",
+        label: "Conciliação Bancária",
+        icon: Landmark,
         papeis: ["ADMIN", "FINANCEIRO"],
       },
       {

@@ -59,7 +59,8 @@ export function createContaPagar(empresaId: string, data: ContaPagarInput) {
   });
 }
 
-export async function marcarContaPagarPaga(empresaId: string, id: string) {
+export async function marcarContaPagarPaga(empresaId: string, id: string, dataMovimento?: Date) {
+  const data = dataMovimento ?? new Date();
   return prisma.$transaction(async (tx) => {
     const conta = await tx.contaPagar.findFirst({ where: { id, empresaId } });
     if (!conta) throw new Error("Conta a pagar não encontrada");
@@ -67,7 +68,7 @@ export async function marcarContaPagarPaga(empresaId: string, id: string) {
 
     const atualizada = await tx.contaPagar.update({
       where: { id },
-      data: { status: "PAGO", dataPagamento: new Date() },
+      data: { status: "PAGO", dataPagamento: data },
     });
 
     await tx.lancamentoCaixa.create({
@@ -76,7 +77,7 @@ export async function marcarContaPagarPaga(empresaId: string, id: string) {
         tipo: "SAIDA",
         descricao: conta.descricao,
         valorCentavos: conta.valorCentavos,
-        data: new Date(),
+        data,
         origem: "CONTA_PAGAR",
         referenciaId: conta.id,
       },
@@ -108,7 +109,8 @@ export function createContaReceber(empresaId: string, data: ContaReceberInput) {
   });
 }
 
-export async function marcarContaReceberRecebida(empresaId: string, id: string) {
+export async function marcarContaReceberRecebida(empresaId: string, id: string, dataMovimento?: Date) {
+  const data = dataMovimento ?? new Date();
   return prisma.$transaction(async (tx) => {
     const conta = await tx.contaReceber.findFirst({ where: { id, empresaId } });
     if (!conta) throw new Error("Conta a receber não encontrada");
@@ -116,7 +118,7 @@ export async function marcarContaReceberRecebida(empresaId: string, id: string) 
 
     const atualizada = await tx.contaReceber.update({
       where: { id },
-      data: { status: "PAGO", dataRecebimento: new Date() },
+      data: { status: "PAGO", dataRecebimento: data },
     });
 
     await tx.lancamentoCaixa.create({
@@ -125,7 +127,7 @@ export async function marcarContaReceberRecebida(empresaId: string, id: string) 
         tipo: "ENTRADA",
         descricao: conta.descricao,
         valorCentavos: conta.valorCentavos,
-        data: new Date(),
+        data,
         origem: "CONTA_RECEBER",
         referenciaId: conta.id,
       },
@@ -146,6 +148,22 @@ export function listLancamentosCaixa(empresaId: string, dataInicio?: Date, dataF
         : {}),
     },
     orderBy: { data: "desc" },
+  });
+}
+
+export function createLancamentoCaixaManual(
+  empresaId: string,
+  data: { tipo: "ENTRADA" | "SAIDA"; descricao: string; valorCentavos: number; data: Date },
+) {
+  return prisma.lancamentoCaixa.create({
+    data: {
+      empresaId,
+      tipo: data.tipo,
+      descricao: data.descricao,
+      valorCentavos: data.valorCentavos,
+      data: data.data,
+      origem: "MANUAL",
+    },
   });
 }
 
