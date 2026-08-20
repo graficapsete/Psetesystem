@@ -73,13 +73,18 @@ export function PcpBoardClient({ initialData }: { initialData: QuadroPCP }) {
     if (PRIORIDADE_LABEL[o.prioridade]) {
       badges.push({ label: PRIORIDADE_LABEL[o.prioridade], tone: PRIORIDADE_TONE[o.prioridade] });
     }
-    if (prazoDate) {
-      badges.push({
-        label: prazoDate.toLocaleDateString("pt-BR"),
-        tone: atrasado ? "danger" : "neutral",
-      });
-    }
     for (const r of o.responsaveis) badges.push(r.funcionario.nome);
+
+    // tag = categoria do produto (ou o nome do produto, se o template não tiver categoria cadastrada)
+    const tags = Array.from(
+      new Set(
+        o.orcamento.itens
+          .map((item) => item.produtoTemplate?.categoria || item.produtoTemplate?.nome)
+          .filter((v): v is string => !!v),
+      ),
+    );
+
+    const arquivoCapa = o.arquivos[0];
 
     return {
       id: o.id,
@@ -87,6 +92,9 @@ export function PcpBoardClient({ initialData }: { initialData: QuadroPCP }) {
       position: o.posicao,
       title: `#${o.numero} · ${o.orcamento.cliente.nome}`,
       subtitle: formatCentavos(o.orcamento.totalCentavos),
+      imageUrl: arquivoCapa ? `/api/pcp/ordens/${o.id}/arquivos/${arquivoCapa.id}` : null,
+      tags,
+      dueDate: prazoDate ? { label: prazoDate.toLocaleDateString("pt-BR"), overdue: atrasado } : null,
       badges,
       accentTone: atrasado ? "danger" : PRIORIDADE_TONE[o.prioridade],
     };

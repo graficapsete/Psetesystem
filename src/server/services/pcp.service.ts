@@ -35,10 +35,17 @@ export async function getQuadroPCP(empresaId: string) {
           orcamento: {
             include: {
               cliente: { select: { nome: true } },
-              itens: { include: { produtoTemplate: { select: { categoria: true } } } },
+              itens: { include: { produtoTemplate: { select: { nome: true, categoria: true } } } },
             },
           },
           responsaveis: { include: { funcionario: { select: { id: true, nome: true } } } },
+          // capa do card no quadro: primeira imagem de arte enviada para a OS, se houver
+          arquivos: {
+            where: { mimeType: { startsWith: "image/" } },
+            orderBy: { criadoEm: "asc" },
+            take: 1,
+            select: { id: true },
+          },
         },
         orderBy: { posicao: "asc" },
       },

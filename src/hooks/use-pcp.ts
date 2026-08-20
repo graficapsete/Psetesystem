@@ -13,9 +13,10 @@ export interface OrdemProducaoItem {
   orcamento: {
     totalCentavos: number;
     cliente: { nome: string };
-    itens: { produtoTemplate: { categoria: string | null } | null }[];
+    itens: { produtoTemplate: { nome: string; categoria: string | null } | null }[];
   };
   responsaveis: { funcionario: { id: string; nome: string } }[];
+  arquivos: { id: string }[];
 }
 
 export interface KanbanColunaItem {

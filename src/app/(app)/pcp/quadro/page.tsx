@@ -36,12 +36,15 @@ export default async function QuadroPCPPage() {
             totalCentavos: o.orcamento.totalCentavos,
             cliente: { nome: o.orcamento.cliente.nome },
             itens: o.orcamento.itens.map((i) => ({
-              produtoTemplate: i.produtoTemplate ? { categoria: i.produtoTemplate.categoria } : null,
+              produtoTemplate: i.produtoTemplate
+                ? { nome: i.produtoTemplate.nome, categoria: i.produtoTemplate.categoria }
+                : null,
             })),
           },
           responsaveis: o.responsaveis.map((r) => ({
             funcionario: { id: r.funcionario.id, nome: r.funcionario.nome },
           })),
+          arquivos: o.arquivos.map((a) => ({ id: a.id })),
         })),
       }}
     />
