@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
@@ -43,8 +45,12 @@ export function MateriaisClient({ initialData }: { initialData: Insumo[] }) {
   const toggleAtivo = insumosApi.useToggleAtivo();
   const criarDaBiblioteca = insumosApi.useCreate();
   const [bibliotecaAberta, setBibliotecaAberta] = useState(false);
+  const filtroEstoqueBaixo = useSearchParams().get("estoqueBaixo") === "1";
 
   const nomesExistentes = useMemo(() => new Set(insumos.map((i) => i.nome.toLowerCase())), [insumos]);
+  const insumosFiltrados = filtroEstoqueBaixo
+    ? insumos.filter((i) => i.estoqueAtual != null && i.estoqueMinimo != null && i.estoqueAtual < i.estoqueMinimo)
+    : insumos;
 
   async function alternarAtivo(id: string, ativo: boolean) {
     try {
@@ -90,6 +96,17 @@ export function MateriaisClient({ initialData }: { initialData: Insumo[] }) {
         renderDetalhe={(item) => `${item.unidadeMedida} · ${formatCentavos(item.custoUnitarioCentavos)}`}
       />
 
+      {filtroEstoqueBaixo && (
+        <div className="flex items-center justify-between rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-sm">
+          <span>
+            Mostrando só materiais com <strong>estoque abaixo do mínimo</strong> ({insumosFiltrados.length})
+          </span>
+          <Link href="/precificacao/materiais" className="underline">
+            Limpar filtro
+          </Link>
+        </div>
+      )}
+
       <Table>
         <TableHeader>
           <TableRow>
@@ -103,7 +120,7 @@ export function MateriaisClient({ initialData }: { initialData: Insumo[] }) {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {insumos.map((insumo) => (
+          {insumosFiltrados.map((insumo) => (
             <TableRow key={insumo.id}>
               <TableCell className="font-medium">{insumo.nome}</TableCell>
               <TableCell>{insumo.unidadeMedida}</TableCell>

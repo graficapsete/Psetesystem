@@ -30,6 +30,7 @@ interface DashboardData {
   aVencer7Dias: { receberQuantidade: number; receberCentavos: number; pagarQuantidade: number; pagarCentavos: number };
   atrasadas: { receberQuantidade: number; receberCentavos: number; pagarQuantidade: number; pagarCentavos: number };
   ordensEmAberto: number;
+  materiaisEstoqueBaixo: number;
   ordensPorColuna: { nome: string; quantidade: number }[];
   fluxoUltimos30Dias: { data: string; entradas: number; saidas: number }[];
   ultimosOrcamentos: { id: string; numero: number; status: string; totalCentavos: number; cliente: string; criadoEm: string }[];
@@ -164,6 +165,21 @@ export function DashboardClient({
                 <CardTitle className="text-muted-foreground text-sm font-normal">OPs em produção</CardTitle>
               </CardHeader>
               <CardContent className="text-xl font-semibold">{dados.ordensEmAberto}</CardContent>
+            </Card>
+          )}
+          {podeVerProducao && dados.materiaisEstoqueBaixo > 0 && (
+            <Card className="border-amber-500/40">
+              <CardHeader>
+                <CardTitle className="text-muted-foreground text-sm font-normal">Estoque baixo</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-xl font-semibold text-amber-600 dark:text-amber-400">
+                  {dados.materiaisEstoqueBaixo}
+                </div>
+                <Link href="/precificacao/materiais?estoqueBaixo=1" className="text-muted-foreground text-sm underline">
+                  Ver materiais
+                </Link>
+              </CardContent>
             </Card>
           )}
         </div>

@@ -59,6 +59,7 @@ export async function getDashboard(empresaId: string, periodo: PeriodoDashboard 
     ordensPorColuna,
     lancamentosRecentes,
     ultimosOrcamentos,
+    materiaisComEstoque,
   ] = await Promise.all([
     prisma.lancamentoCaixa.aggregate({
       where: { empresaId, tipo: "ENTRADA", data: { gte: periodoInicio, lte: periodoFim } },
@@ -117,7 +118,13 @@ export async function getDashboard(empresaId: string, periodo: PeriodoDashboard 
       take: 5,
       include: { cliente: { select: { nome: true } } },
     }),
+    prisma.insumo.findMany({
+      where: { empresaId, ativo: true, estoqueAtual: { not: null }, estoqueMinimo: { not: null } },
+      select: { estoqueAtual: true, estoqueMinimo: true },
+    }),
   ]);
+
+  const materiaisEstoqueBaixo = materiaisComEstoque.filter((m) => m.estoqueAtual! < m.estoqueMinimo!).length;
 
   const porDiaMap = new Map<string, { entradas: number; saidas: number }>();
   for (const l of lancamentosRecentes) {
@@ -156,6 +163,7 @@ export async function getDashboard(empresaId: string, periodo: PeriodoDashboard 
       pagarCentavos: contasPagarAtrasadas._sum.valorCentavos ?? 0,
     },
     ordensEmAberto,
+    materiaisEstoqueBaixo,
     ordensPorColuna: ordensPorColuna.map((c) => ({ nome: c.nome, quantidade: c._count.ordensProducao })),
     fluxoUltimos30Dias,
     ultimosOrcamentos: ultimosOrcamentos.map((o) => ({
