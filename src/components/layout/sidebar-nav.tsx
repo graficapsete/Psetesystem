@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 import {
   LayoutDashboard,
   Building2,
@@ -28,6 +29,7 @@ import {
   ScrollText,
   Landmark,
   PackageCheck,
+  ChevronDown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { PapelUsuario } from "@/generated/prisma/enums";
@@ -40,15 +42,18 @@ export interface NavItem {
 }
 
 export interface NavGroup {
+  id: string;
   label?: string;
   items: NavItem[];
 }
 
 export const NAV_GROUPS: NavGroup[] = [
   {
+    id: "principal",
     items: [{ href: "/dashboard", label: "Dashboard", icon: LayoutDashboard }],
   },
   {
+    id: "operacional",
     items: [
       { href: "/clientes", label: "Clientes", icon: Contact, papeis: ["ADMIN", "VENDEDOR"] },
       { href: "/orcamentos", label: "Orçamentos", icon: FileText, papeis: ["ADMIN", "VENDEDOR"] },
@@ -58,6 +63,7 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    id: "precificacao",
     label: "Precificação",
     items: [
       { href: "/precificacao/materiais", label: "Materiais", icon: Boxes, papeis: ["ADMIN"] },
@@ -74,6 +80,7 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    id: "financeiro",
     label: "Financeiro",
     items: [
       {
@@ -121,6 +128,7 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    id: "relatorios",
     label: "Relatórios",
     items: [
       {
@@ -135,6 +143,7 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    id: "crm",
     label: "CRM",
     items: [
       { href: "/crm/pipeline", label: "Pipeline", icon: MessagesSquare, papeis: ["ADMIN", "VENDEDOR"] },
@@ -142,6 +151,7 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    id: "administracao",
     items: [
       { href: "/empresas", label: "Empresas", icon: Building2, papeis: ["ADMIN"] },
       { href: "/funcionarios", label: "Funcionários", icon: Users, papeis: ["ADMIN"] },
@@ -150,40 +160,82 @@ export const NAV_GROUPS: NavGroup[] = [
   },
 ];
 
-export function SidebarNav({ papel }: { papel: PapelUsuario }) {
+const STORAGE_KEY = "sidebar-grupos-recolhidos";
+
+function ehAtivo(pathname: string, href: string): boolean {
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+export function SidebarNav({ papel, rail = false }: { papel: PapelUsuario; rail?: boolean }) {
   const pathname = usePathname();
+  const [recolhidos, setRecolhidos] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    try {
+      const salvo = localStorage.getItem(STORAGE_KEY);
+      if (salvo) setRecolhidos(new Set(JSON.parse(salvo)));
+    } catch {
+      // localStorage indisponível (modo privado etc.) — segue com todos os grupos abertos
+    }
+  }, []);
+
+  function alternarGrupo(id: string) {
+    setRecolhidos((atual) => {
+      const proximo = new Set(atual);
+      if (proximo.has(id)) proximo.delete(id);
+      else proximo.add(id);
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify([...proximo]));
+      } catch {
+        // ignora falha de persistência
+      }
+      return proximo;
+    });
+  }
 
   return (
-    <nav className="grid gap-4 px-2">
-      {NAV_GROUPS.map((group, i) => {
+    <nav className="grid gap-3 px-2">
+      {NAV_GROUPS.map((group) => {
         const items = group.items.filter((item) => !item.papeis || item.papeis.includes(papel));
         if (items.length === 0) return null;
+        const grupoTemAtivo = items.some((item) => ehAtivo(pathname, item.href));
+        // o grupo da página atual nunca fica escondido, mesmo se o usuário o recolheu antes
+        const aberto = rail || grupoTemAtivo || !recolhidos.has(group.id);
+
         return (
-          <div key={i} className="grid gap-1">
-            {group.label && (
-              <div className="text-muted-foreground px-3 text-xs font-semibold tracking-wide uppercase">
+          <div key={group.id} className={cn("grid gap-1", !rail && group.label && "border-sidebar-border/60 border-t pt-2 first:border-t-0 first:pt-0")}>
+            {group.label && !rail && (
+              <button
+                type="button"
+                onClick={() => alternarGrupo(group.id)}
+                className="text-muted-foreground hover:text-sidebar-foreground flex w-full items-center justify-between px-3 text-xs font-semibold tracking-wide uppercase"
+              >
                 {group.label}
-              </div>
+                <ChevronDown className={cn("size-3.5 shrink-0 transition-transform", !aberto && "-rotate-90")} />
+              </button>
             )}
-            {items.map((item) => {
-              const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={cn(
-                    "flex items-center gap-2 rounded-full px-3 py-2 text-sm font-medium transition-colors",
-                    active
-                      ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-sm"
-                      : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground",
-                  )}
-                >
-                  <Icon className="size-4" />
-                  {item.label}
-                </Link>
-              );
-            })}
+            {aberto &&
+              items.map((item) => {
+                const active = ehAtivo(pathname, item.href);
+                const Icon = item.icon;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    title={rail ? item.label : undefined}
+                    className={cn(
+                      "flex items-center gap-2 rounded-full px-3 py-2 text-sm font-medium transition-colors",
+                      rail && "justify-center px-0",
+                      active
+                        ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-sm"
+                        : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground",
+                    )}
+                  >
+                    <Icon className="size-4 shrink-0" />
+                    {!rail && item.label}
+                  </Link>
+                );
+              })}
           </div>
         );
       })}
