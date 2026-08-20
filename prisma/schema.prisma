@@ -55,6 +55,7 @@ model Empresa {
   oportunidades        Oportunidade[]
   compras              Compra[]
   estoqueMovimentacoes EstoqueMovimentacao[]
+  auditLogs            AuditLog[]
 }
 
 model Usuario {
@@ -69,6 +70,31 @@ model Usuario {
   funcionario               Funcionario?
   arquivosEnviados          ArquivoArte[]
   arquivosOrcamentoEnviados OrcamentoArquivo[]
+  auditLogs                 AuditLog[]
+}
+
+/**
+ * Trilha de auditoria — quem fez o quê, quando. Gravado a partir da camada
+ * de rotas (não dos services), logo após a ação ter sido confirmada com
+ * sucesso; usuarioNome é uma cópia congelada do nome no momento do evento
+ * para o histórico continuar legível mesmo se o usuário for removido depois.
+ */
+model AuditLog {
+  id          String   @id @default(cuid())
+  empresaId   String
+  usuarioId   String?
+  usuarioNome String
+  acao        String // "CRIAR" | "ATUALIZAR" | "EXCLUIR" | "STATUS" | "ATIVAR" | "DESATIVAR" | "APROVAR" | "REJEITAR" | "CONVERTER" | "PAGAR" | "RECEBER"
+  entidade    String // "Orcamento" | "Insumo" | "Maquina" | "ServicoProducao" | "KanbanColuna" | "Usuario" | "Funcionario" | "Cliente" | "ContaPagar" | "ContaReceber"
+  entidadeId  String?
+  descricao   String
+  criadoEm    DateTime @default(now())
+
+  empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  usuario Usuario? @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
+
+  @@index([empresaId, criadoEm])
+  @@index([empresaId, entidade])
 }
 
 model UsuarioEmpresa {

@@ -1,12 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireSession, authErrorResponse } from "@/lib/auth/permissions";
 import { marcarContaPagarPaga } from "@/server/services/financeiro.service";
+import { registrarEvento } from "@/server/services/auditoria.service";
+import { formatCentavos } from "@/lib/utils";
 
 export async function POST(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const session = await requireSession(["ADMIN", "FINANCEIRO"]);
     const conta = await marcarContaPagarPaga(session.empresaId, id);
+    await registrarEvento({
+      empresaId: session.empresaId,
+      usuarioId: session.usuario.id,
+      usuarioNome: session.usuario.nome,
+      acao: "PAGAR",
+      entidade: "ContaPagar",
+      entidadeId: conta.id,
+      descricao: `Marcou como paga a conta "${conta.descricao}" (${formatCentavos(conta.valorCentavos)})`,
+    });
     return NextResponse.json(conta);
   } catch (error) {
     const authResponse = authErrorResponse(error);
