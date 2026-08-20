@@ -127,6 +127,23 @@ export function ConfiguracaoClient({ initialData }: { initialData: ConfiguracaoP
                 Soma margem + imposto + comissão: {(soma * 100).toFixed(1)}%
                 {soma >= 1 && " — precisa ser menor que 100%"}
               </p>
+              <FormField
+                control={form.control}
+                name="limiteDescontoAprovacaoPercentual"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Limite de desconto sem aprovação (%)</FormLabel>
+                    <FormControl>
+                      <PercentInput value={field.value} onChange={field.onChange} />
+                    </FormControl>
+                    <FormDescription>
+                      Orçamentos com desconto acima deste percentual só podem ser aprovados por um
+                      administrador — vendedores ficam bloqueados de aprovar o próprio desconto grande.
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
               <div>
                 <Button type="submit" disabled={atualizar.isPending}>
                   {atualizar.isPending ? "Salvando..." : "Salvar"}

@@ -64,7 +64,20 @@ export async function createFuncionario(empresaId: string, data: FuncionarioInpu
   });
 }
 
-export function setFuncionarioAtivo(empresaId: string, id: string, ativo: boolean) {
+/**
+ * Desativar/reativar o funcionário também desativa/reativa o login (Usuario.ativo)
+ * quando ele tiver acesso ao sistema — antes só o Funcionario.ativo era tocado,
+ * e o login (auth/login/route.ts) checa Usuario.ativo, não Funcionario.ativo, o
+ * que deixava um funcionário "desativado" continuar entrando normalmente.
+ */
+export async function setFuncionarioAtivo(empresaId: string, id: string, ativo: boolean) {
+  const funcionario = await prisma.funcionario.findFirst({ where: { id, empresaId } });
+  if (!funcionario) throw new Error("Funcionário não encontrado");
+
+  if (funcionario.usuarioId) {
+    await prisma.usuario.update({ where: { id: funcionario.usuarioId }, data: { ativo } });
+  }
+
   return prisma.funcionario.update({
     where: { id, empresaId },
     data: { ativo },

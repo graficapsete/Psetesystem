@@ -63,6 +63,7 @@ export const configuracaoPrecificacaoSchema = z
     comissaoVendedorPadrao: z.coerce.number().min(0).max(0.95),
     overheadPercentual: z.coerce.number().min(0).max(2),
     tarifaFinanceiraPercentual: z.coerce.number().min(0).max(1),
+    limiteDescontoAprovacaoPercentual: z.coerce.number().min(0).max(1),
   })
   .refine((d) => d.margemLucroPadrao + d.impostoPercentualPadrao + d.comissaoVendedorPadrao < 1, {
     message: "A soma de margem + imposto + comissão deve ser menor que 100%",

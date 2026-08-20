@@ -17,7 +17,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (!parsed.success) {
       return NextResponse.json({ error: "Status inválido" }, { status: 400 });
     }
-    const orcamento = await atualizarStatusOrcamento(session.empresaId, id, parsed.data.status);
+    const orcamento = await atualizarStatusOrcamento(session.empresaId, id, parsed.data.status, session.papel);
     await registrarEvento({
       empresaId: session.empresaId,
       usuarioId: session.usuario.id,

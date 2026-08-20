@@ -274,8 +274,8 @@ async function main() {
       { produtoTemplateId: bannerLona.id, descricao: "Banner Lona 440g - Fachada", quantidade: 1, largura: 3, altura: 1.5 },
     ],
   });
-  await atualizarStatusOrcamento(empresaId, orc1.id, "ENVIADO");
-  await atualizarStatusOrcamento(empresaId, orc1.id, "APROVADO");
+  await atualizarStatusOrcamento(empresaId, orc1.id, "ENVIADO", "ADMIN");
+  await atualizarStatusOrcamento(empresaId, orc1.id, "APROVADO", "ADMIN");
   await converterEmOrdemProducao(empresaId, orc1.id);
 
   const orc2 = await createOrcamento(empresaId, {
@@ -288,7 +288,7 @@ async function main() {
       { produtoTemplateId: adesivoRecortado.id, descricao: "Adesivo Recortado - Vitrine", quantidade: 2, largura: 1, altura: 0.8 },
     ],
   });
-  await atualizarStatusOrcamento(empresaId, orc2.id, "ENVIADO");
+  await atualizarStatusOrcamento(empresaId, orc2.id, "ENVIADO", "ADMIN");
 
   const orc3 = await createOrcamento(empresaId, {
     clienteId: clientePessoaFisica.id,
@@ -309,8 +309,8 @@ async function main() {
       { produtoTemplateId: bannerLona.id, descricao: "Banner Lona 440g - Promoção", quantidade: 2, largura: 2, altura: 1 },
     ],
   });
-  await atualizarStatusOrcamento(empresaId, orc4.id, "ENVIADO");
-  await atualizarStatusOrcamento(empresaId, orc4.id, "APROVADO");
+  await atualizarStatusOrcamento(empresaId, orc4.id, "ENVIADO", "ADMIN");
+  await atualizarStatusOrcamento(empresaId, orc4.id, "APROVADO", "ADMIN");
   await converterEmOrdemProducao(empresaId, orc4.id);
 
   console.log("Orçamentos criados (rascunho, enviado, aprovado e convertidos)");

@@ -375,13 +375,15 @@ model ComposicaoServico {
 }
 
 model ConfiguracaoPrecificacao {
-  id                         String @id @default(cuid())
-  empresaId                  String @unique
-  margemLucroPadrao          Float  @default(0.30)
-  impostoPercentualPadrao    Float  @default(0.08)
-  comissaoVendedorPadrao     Float  @default(0.05)
-  overheadPercentual         Float  @default(0.10)
-  tarifaFinanceiraPercentual Float  @default(0)
+  id                                String @id @default(cuid())
+  empresaId                         String @unique
+  margemLucroPadrao                 Float  @default(0.30)
+  impostoPercentualPadrao           Float  @default(0.08)
+  comissaoVendedorPadrao            Float  @default(0.05)
+  overheadPercentual                Float  @default(0.10)
+  tarifaFinanceiraPercentual        Float  @default(0)
+  /// Desconto acima deste percentual do subtotal só pode ser aprovado por ADMIN.
+  limiteDescontoAprovacaoPercentual Float  @default(0.15)
 
   empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
 }

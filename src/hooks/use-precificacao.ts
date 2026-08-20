@@ -86,6 +86,7 @@ export interface ConfiguracaoPrecificacao {
   comissaoVendedorPadrao: number;
   overheadPercentual: number;
   tarifaFinanceiraPercentual: number;
+  limiteDescontoAprovacaoPercentual: number;
 }
 
 async function fetchJson<T>(input: RequestInfo, init?: RequestInit): Promise<T> {

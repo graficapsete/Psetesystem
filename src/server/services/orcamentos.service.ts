@@ -223,13 +223,31 @@ const TRANSICOES: Record<string, string[]> = {
   APROVADO: ["CONVERTIDO"],
 };
 
-export async function atualizarStatusOrcamento(empresaId: string, id: string, novoStatus: string) {
+export async function atualizarStatusOrcamento(
+  empresaId: string,
+  id: string,
+  novoStatus: string,
+  papel: "ADMIN" | "VENDEDOR" | "PRODUCAO" | "FINANCEIRO",
+) {
   const orcamento = await prisma.orcamento.findFirst({ where: { id, empresaId } });
   if (!orcamento) throw new Error("Orçamento não encontrado");
 
   const permitido = TRANSICOES[orcamento.status]?.includes(novoStatus);
   if (!permitido) {
     throw new Error(`Não é possível mudar de ${orcamento.status} para ${novoStatus}`);
+  }
+
+  // Desconto acima do limite configurado só pode ser aprovado por ADMIN — antes
+  // qualquer VENDEDOR aprovava o próprio desconto, por maior que fosse.
+  if (novoStatus === "APROVADO" && papel !== "ADMIN" && orcamento.subtotalCentavos > 0) {
+    const config = await prisma.configuracaoPrecificacao.findUnique({ where: { empresaId } });
+    const limite = config?.limiteDescontoAprovacaoPercentual ?? 0.15;
+    const descontoPercentual = orcamento.descontoCentavos / orcamento.subtotalCentavos;
+    if (descontoPercentual > limite) {
+      throw new Error(
+        `Desconto de ${(descontoPercentual * 100).toFixed(1)}% acima do limite de ${(limite * 100).toFixed(0)}% — peça para um administrador aprovar este orçamento`,
+      );
+    }
   }
 
   return prisma.orcamento.update({
