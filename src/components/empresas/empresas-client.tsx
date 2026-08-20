@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Plus, Pencil } from "lucide-react";
+import { Plus, Pencil, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -91,15 +91,23 @@ export function EmpresasClient({
                     </Button>
                   )}
                   {ativa && (
-                    <EmpresaFormDialog
-                      empresa={empresa}
-                      trigger={
-                        <Button variant="outline" size="sm">
-                          <Pencil className="size-3.5" />
-                          Editar
-                        </Button>
-                      }
-                    />
+                    <>
+                      <Button variant="outline" size="sm" asChild>
+                        <a href="/api/backup" target="_blank" rel="noopener noreferrer">
+                          <Download className="size-3.5" />
+                          Exportar dados
+                        </a>
+                      </Button>
+                      <EmpresaFormDialog
+                        empresa={empresa}
+                        trigger={
+                          <Button variant="outline" size="sm">
+                            <Pencil className="size-3.5" />
+                            Editar
+                          </Button>
+                        }
+                      />
+                    </>
                   )}
                 </TableCell>
               </TableRow>
