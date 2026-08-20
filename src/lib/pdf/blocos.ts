@@ -88,6 +88,15 @@ export const TEMPLATE_PADRAO_POR_TIPO: Record<TipoDocumentoPdf, string> = {
   ORDEM_PRODUCAO: "CHAO_DE_FABRICA",
 };
 
+export const TAMANHOS_TEXTO = ["PEQUENO", "MEDIO", "GRANDE"] as const;
+export type TamanhoTexto = (typeof TAMANHOS_TEXTO)[number];
+
+export const ESCALA_POR_TAMANHO: Record<TamanhoTexto, number> = {
+  PEQUENO: 0.88,
+  MEDIO: 1,
+  GRANDE: 1.18,
+};
+
 export function defaultsConfiguracaoDocumento(tipo: TipoDocumentoPdf) {
   const blocos = BLOCOS_POR_TIPO[tipo];
   return {
@@ -96,6 +105,10 @@ export function defaultsConfiguracaoDocumento(tipo: TipoDocumentoPdf) {
       blocos.filter((b) => !b.fixo).map((b) => [b.chave, b.padraoVisivel ?? true]),
     ) as Record<string, boolean>,
     ordemExtras: blocos.filter((b) => b.reordenavel).map((b) => b.chave),
+    tamanhoTexto: "MEDIO" as TamanhoTexto,
+    textoCabecalho: null as string | null,
     textoRodape: null as string | null,
+    mostrarValoresPadrao: false,
+    imagemFundo: null as { nomeArquivo: string; mimeType: string } | null,
   };
 }

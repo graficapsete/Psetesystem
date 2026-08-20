@@ -1,6 +1,7 @@
 import { renderToBuffer } from "@react-pdf/renderer";
 import { OrcamentoPdfDocument, type OrcamentoPdfData } from "./orcamento-pdf";
-import { getConfiguracaoDocumento } from "@/server/services/documentos-pdf.service";
+import { getConfiguracaoDocumento, getImagemFundoBase64 } from "@/server/services/documentos-pdf.service";
+import type { TamanhoTexto } from "@/lib/pdf/blocos";
 
 interface OrcamentoComRelacoes {
   empresaId: string;
@@ -22,7 +23,10 @@ interface OrcamentoComRelacoes {
 }
 
 export async function renderOrcamentoPdf(orcamento: OrcamentoComRelacoes): Promise<Buffer> {
-  const config = await getConfiguracaoDocumento(orcamento.empresaId, "ORCAMENTO");
+  const [config, imagemFundoDataUrl] = await Promise.all([
+    getConfiguracaoDocumento(orcamento.empresaId, "ORCAMENTO"),
+    getImagemFundoBase64(orcamento.empresaId, "ORCAMENTO"),
+  ]);
 
   const dados: OrcamentoPdfData = {
     numero: orcamento.numero,
@@ -41,5 +45,18 @@ export async function renderOrcamentoPdf(orcamento: OrcamentoComRelacoes): Promi
     vendedor: orcamento.vendedor,
     itens: orcamento.itens,
   };
-  return renderToBuffer(OrcamentoPdfDocument({ dados, config }));
+  return renderToBuffer(
+    OrcamentoPdfDocument({
+      dados,
+      config: {
+        template: config.template,
+        blocosVisiveis: config.blocosVisiveis,
+        ordemExtras: config.ordemExtras,
+        tamanhoTexto: config.tamanhoTexto as TamanhoTexto,
+        textoCabecalho: config.textoCabecalho,
+        textoRodape: config.textoRodape,
+        imagemFundoDataUrl,
+      },
+    }),
+  );
 }

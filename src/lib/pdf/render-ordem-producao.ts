@@ -1,7 +1,8 @@
 import { renderToBuffer } from "@react-pdf/renderer";
 import QRCode from "qrcode";
 import { OrdemProducaoPdfDocument, type OrdemProducaoPdfData } from "./ordem-producao-pdf";
-import { getConfiguracaoDocumento } from "@/server/services/documentos-pdf.service";
+import { getConfiguracaoDocumento, getImagemFundoBase64 } from "@/server/services/documentos-pdf.service";
+import type { TamanhoTexto } from "@/lib/pdf/blocos";
 
 interface OrdemProducaoComRelacoes {
   empresaId: string;
@@ -15,7 +16,16 @@ interface OrdemProducaoComRelacoes {
   orcamento: {
     cliente: { nome: string; telefone: string | null };
     enderecoEntrega: { logradouro: string; numero: string | null; bairro: string | null; cidade: string; uf: string } | null;
-    itens: { descricao: string; quantidade: number; largura: number | null; altura: number | null; areaM2: number | null }[];
+    itens: {
+      descricao: string;
+      quantidade: number;
+      largura: number | null;
+      altura: number | null;
+      areaM2: number | null;
+      precoUnitarioCentavos: number;
+      precoTotalCentavos: number;
+    }[];
+    totalCentavos: number;
   };
   etapas: { descricao: string; concluida: boolean }[];
   responsaveis: { funcionario: { nome: string } }[];
@@ -24,9 +34,13 @@ interface OrdemProducaoComRelacoes {
 export async function renderOrdemProducaoPdf(
   ordem: OrdemProducaoComRelacoes,
   linkPublico: string | null,
+  mostrarValores?: boolean,
 ): Promise<Buffer> {
   const config = await getConfiguracaoDocumento(ordem.empresaId, "ORDEM_PRODUCAO");
-  const qrCodeDataUrl = linkPublico ? await QRCode.toDataURL(linkPublico, { margin: 1, width: 300 }) : null;
+  const [qrCodeDataUrl, imagemFundoDataUrl] = await Promise.all([
+    linkPublico ? QRCode.toDataURL(linkPublico, { margin: 1, width: 300 }) : Promise.resolve(null),
+    getImagemFundoBase64(ordem.empresaId, "ORDEM_PRODUCAO"),
+  ]);
 
   const dados: OrdemProducaoPdfData = {
     numero: ordem.numero,
@@ -41,8 +55,24 @@ export async function renderOrdemProducaoPdf(
     cliente: ordem.orcamento.cliente,
     enderecoEntrega: ordem.orcamento.enderecoEntrega,
     itens: ordem.orcamento.itens,
+    totalCentavos: ordem.orcamento.totalCentavos,
     etapas: ordem.etapas,
     responsaveis: ordem.responsaveis.map((r) => ({ nome: r.funcionario.nome })),
   };
-  return renderToBuffer(OrdemProducaoPdfDocument({ dados, config }));
+
+  return renderToBuffer(
+    OrdemProducaoPdfDocument({
+      dados,
+      config: {
+        template: config.template,
+        blocosVisiveis: config.blocosVisiveis,
+        ordemExtras: config.ordemExtras,
+        tamanhoTexto: config.tamanhoTexto as TamanhoTexto,
+        textoCabecalho: config.textoCabecalho,
+        textoRodape: config.textoRodape,
+        mostrarValores: mostrarValores ?? config.mostrarValoresPadrao,
+        imagemFundoDataUrl,
+      },
+    }),
+  );
 }

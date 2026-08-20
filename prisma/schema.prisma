@@ -789,15 +789,21 @@ model LancamentoCaixa {
  * lista de blocos toggleáveis tende a crescer sem precisar de nova migração.
  */
 model ConfiguracaoDocumentoPdf {
-  id             String   @id @default(cuid())
-  empresaId      String
-  tipo           String // "ORCAMENTO" | "ORDEM_PRODUCAO"
-  template       String   @default("PADRAO")
-  blocosVisiveis Json     @default("{}")
-  ordemExtras    Json     @default("[]")
-  textoRodape    String?
-  criadoEm       DateTime @default(now())
-  atualizadoEm   DateTime @updatedAt
+  id                    String   @id @default(cuid())
+  empresaId             String
+  tipo                  String // "ORCAMENTO" | "ORDEM_PRODUCAO"
+  template              String   @default("PADRAO")
+  blocosVisiveis        Json     @default("{}")
+  ordemExtras           Json     @default("[]")
+  tamanhoTexto          String   @default("MEDIO") // "PEQUENO" | "MEDIO" | "GRANDE"
+  textoCabecalho        String?
+  textoRodape           String?
+  mostrarValoresPadrao  Boolean  @default(false) // só é relevante para tipo "ORDEM_PRODUCAO"
+  imagemFundoNome       String?
+  imagemFundoArmazenado String?
+  imagemFundoMimeType   String?
+  criadoEm              DateTime @default(now())
+  atualizadoEm          DateTime @updatedAt
 
   empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
 

@@ -1,4 +1,5 @@
-import { Document, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
+import { Document, Page, Text, View, Image, StyleSheet } from "@react-pdf/renderer";
+import { ESCALA_POR_TAMANHO, type TamanhoTexto } from "./blocos";
 
 function formatBRL(centavos: number): string {
   return (centavos / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -36,7 +37,10 @@ export interface ConfigDocumentoPdf {
   template: string;
   blocosVisiveis: Record<string, boolean>;
   ordemExtras: string[];
+  tamanhoTexto: TamanhoTexto;
+  textoCabecalho: string | null;
   textoRodape: string | null;
+  imagemFundoDataUrl?: string | null;
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -47,6 +51,12 @@ const STATUS_LABEL: Record<string, string> = {
   EXPIRADO: "Expirado",
   CONVERTIDO: "Aprovado / em produção",
 };
+
+// Opacidade fixa e moderada para a imagem de fundo — garante que o texto por
+// cima continue legível independente do que a empresa envie como imagem,
+// já que "imagem de fundo" normalmente serve de papel timbrado/marca d'água,
+// não de plano de fundo opaco.
+const OPACIDADE_FUNDO = 0.16;
 
 function visivel(config: ConfigDocumentoPdf, chave: string): boolean {
   return config.blocosVisiveis[chave] !== false;
@@ -59,42 +69,59 @@ function extrasEmOrdem(config: ConfigDocumentoPdf): string[] {
   return [...ordenadas, ...faltantes].filter((c) => visivel(config, c));
 }
 
+function ImagemFundo({ dataUrl }: { dataUrl?: string | null }) {
+  if (!dataUrl) return null;
+  return (
+    <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} fixed>
+      <Image src={dataUrl} style={{ width: "100%", height: "100%", opacity: OPACIDADE_FUNDO }} />
+    </View>
+  );
+}
+
 // ============ TEMPLATE "PADRÃO" ============
 
-const stylesPadrao = StyleSheet.create({
-  page: { padding: 32, fontSize: 10, fontFamily: "Helvetica", color: "#111827" },
-  headerRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 16 },
-  empresaNome: { fontSize: 16, fontWeight: 700 },
-  empresaInfo: { fontSize: 9, color: "#4b5563", marginTop: 2 },
-  tituloOrcamento: { fontSize: 14, fontWeight: 700, textAlign: "right" },
-  statusBadge: { fontSize: 9, color: "#4b5563", textAlign: "right", marginTop: 2 },
-  secao: { marginBottom: 14 },
-  secaoTitulo: { fontSize: 10, fontWeight: 700, marginBottom: 4, color: "#374151" },
-  linha: { flexDirection: "row", justifyContent: "space-between", marginBottom: 2 },
-  tabela: { marginTop: 4, borderTopWidth: 1, borderTopColor: "#d1d5db" },
-  linhaTabela: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: "#e5e7eb", paddingVertical: 6 },
-  cabecalhoTabela: { flexDirection: "row", paddingVertical: 6, backgroundColor: "#f3f4f6", fontWeight: 700 },
-  colDescricao: { flex: 3 },
-  colQtd: { flex: 1, textAlign: "right" },
-  colValor: { flex: 1.3, textAlign: "right" },
-  resumo: { marginTop: 12, alignSelf: "flex-end", width: 220 },
-  resumoLinha: { flexDirection: "row", justifyContent: "space-between", marginBottom: 3 },
-  resumoTotal: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginTop: 6,
-    paddingTop: 6,
-    borderTopWidth: 1,
-    borderTopColor: "#111827",
-  },
-  totalLabel: { fontSize: 12, fontWeight: 700 },
-  totalValor: { fontSize: 12, fontWeight: 700 },
-  assinatura: { marginTop: 28, borderTopWidth: 1, borderTopColor: "#9ca3af", width: 240, paddingTop: 4 },
-  rodape: { marginTop: 24, fontSize: 8, color: "#9ca3af", textAlign: "center" },
-});
+function criarStylesPadrao(e: number) {
+  return StyleSheet.create({
+    page: { padding: 32, fontSize: 10 * e, fontFamily: "Helvetica", color: "#111827" },
+    headerRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 16 },
+    cabecalhoTexto: { fontSize: 9 * e, color: "#374151", marginBottom: 12, textAlign: "center" },
+    empresaNome: { fontSize: 16 * e, fontWeight: 700 },
+    empresaInfo: { fontSize: 9 * e, color: "#4b5563", marginTop: 2 },
+    tituloOrcamento: { fontSize: 14 * e, fontWeight: 700, textAlign: "right" },
+    statusBadge: { fontSize: 9 * e, color: "#4b5563", textAlign: "right", marginTop: 2 },
+    secao: { marginBottom: 14 },
+    secaoTitulo: { fontSize: 10 * e, fontWeight: 700, marginBottom: 4, color: "#374151" },
+    linha: { flexDirection: "row", justifyContent: "space-between", marginBottom: 2 },
+    tabela: { marginTop: 4, borderTopWidth: 1, borderTopColor: "#d1d5db" },
+    linhaTabela: {
+      flexDirection: "row",
+      borderBottomWidth: 1,
+      borderBottomColor: "#e5e7eb",
+      paddingVertical: 6 * e,
+    },
+    cabecalhoTabela: { flexDirection: "row", paddingVertical: 6 * e, backgroundColor: "#f3f4f6", fontWeight: 700 },
+    colDescricao: { flex: 3 },
+    colQtd: { flex: 1, textAlign: "right" },
+    colValor: { flex: 1.3, textAlign: "right" },
+    resumo: { marginTop: 12, alignSelf: "flex-end", width: 220 },
+    resumoLinha: { flexDirection: "row", justifyContent: "space-between", marginBottom: 3 },
+    resumoTotal: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      marginTop: 6,
+      paddingTop: 6,
+      borderTopWidth: 1,
+      borderTopColor: "#111827",
+    },
+    totalLabel: { fontSize: 12 * e, fontWeight: 700 },
+    totalValor: { fontSize: 12 * e, fontWeight: 700 },
+    assinatura: { marginTop: 28, borderTopWidth: 1, borderTopColor: "#9ca3af", width: 240, paddingTop: 4 },
+    assinaturaTexto: { fontSize: 8 * e, color: "#6b7280" },
+    rodape: { marginTop: 24, fontSize: 8 * e, color: "#9ca3af", textAlign: "center" },
+  });
+}
 
-function ExtraPadrao({ chave, dados }: { chave: string; dados: OrcamentoPdfData }) {
-  const s = stylesPadrao;
+function ExtraPadrao({ chave, dados, s }: { chave: string; dados: OrcamentoPdfData; s: ReturnType<typeof criarStylesPadrao> }) {
   if (chave === "condicoesPagamento" && (dados.formaPagamento || dados.condicoesPagamento)) {
     return (
       <View style={s.secao}>
@@ -115,7 +142,7 @@ function ExtraPadrao({ chave, dados }: { chave: string; dados: OrcamentoPdfData 
   if (chave === "assinaturaAprovacao") {
     return (
       <View style={s.assinatura}>
-        <Text style={{ fontSize: 8, color: "#6b7280" }}>Assinatura do cliente — aprovação do orçamento</Text>
+        <Text style={s.assinaturaTexto}>Assinatura do cliente — aprovação do orçamento</Text>
       </View>
     );
   }
@@ -123,10 +150,12 @@ function ExtraPadrao({ chave, dados }: { chave: string; dados: OrcamentoPdfData 
 }
 
 function OrcamentoPdfPadrao({ dados, config }: { dados: OrcamentoPdfData; config: ConfigDocumentoPdf }) {
-  const s = stylesPadrao;
+  const s = criarStylesPadrao(ESCALA_POR_TAMANHO[config.tamanhoTexto]);
   return (
     <Document>
       <Page size="A4" style={s.page}>
+        <ImagemFundo dataUrl={config.imagemFundoDataUrl} />
+        {config.textoCabecalho && <Text style={s.cabecalhoTexto}>{config.textoCabecalho}</Text>}
         <View style={s.headerRow}>
           <View>
             <Text style={s.empresaNome}>{dados.empresa.nomeFantasia}</Text>
@@ -203,7 +232,7 @@ function OrcamentoPdfPadrao({ dados, config }: { dados: OrcamentoPdfData; config
         </View>
 
         {extrasEmOrdem(config).map((chave) => (
-          <ExtraPadrao key={chave} chave={chave} dados={dados} />
+          <ExtraPadrao key={chave} chave={chave} dados={dados} s={s} />
         ))}
 
         <Text style={s.rodape}>{config.textoRodape || `Gerado pelo Sistema Psete — ${formatData(new Date().toISOString())}`}</Text>
@@ -214,47 +243,50 @@ function OrcamentoPdfPadrao({ dados, config }: { dados: OrcamentoPdfData; config
 
 // ============ TEMPLATE "COMPACTO" ============
 
-const stylesCompacto = StyleSheet.create({
-  page: { padding: 24, fontSize: 8.5, fontFamily: "Helvetica", color: "#111827" },
-  headerRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 10,
-    paddingBottom: 8,
-    borderBottomWidth: 1.5,
-    borderBottomColor: "#111827",
-  },
-  empresaNome: { fontSize: 13, fontWeight: 700 },
-  empresaInfo: { fontSize: 7.5, color: "#4b5563" },
-  tituloOrcamento: { fontSize: 12, fontWeight: 700, textAlign: "right" },
-  statusBadge: { fontSize: 7.5, color: "#4b5563", textAlign: "right" },
-  clienteRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 8, fontSize: 8.5 },
-  secaoTitulo: { fontSize: 8, fontWeight: 700, marginBottom: 3, color: "#374151", textTransform: "uppercase" },
-  tabela: { marginTop: 2, borderTopWidth: 1, borderTopColor: "#d1d5db" },
-  linhaTabela: { flexDirection: "row", borderBottomWidth: 0.5, borderBottomColor: "#e5e7eb", paddingVertical: 3 },
-  cabecalhoTabela: { flexDirection: "row", paddingVertical: 3, backgroundColor: "#f3f4f6", fontWeight: 700 },
-  colDescricao: { flex: 3 },
-  colQtd: { flex: 1, textAlign: "right" },
-  colValor: { flex: 1.2, textAlign: "right" },
-  rodapeGrid: { flexDirection: "row", justifyContent: "space-between", marginTop: 8 },
-  extraColuna: { width: "48%" },
-  resumo: { alignSelf: "flex-end", width: 180 },
-  resumoLinha: { flexDirection: "row", justifyContent: "space-between", marginBottom: 2, fontSize: 8 },
-  resumoTotal: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginTop: 4,
-    paddingTop: 4,
-    borderTopWidth: 1,
-    borderTopColor: "#111827",
-  },
-  totalLabel: { fontSize: 10, fontWeight: 700 },
-  totalValor: { fontSize: 10, fontWeight: 700 },
-  rodape: { marginTop: 14, fontSize: 7, color: "#9ca3af", textAlign: "center" },
-});
+function criarStylesCompacto(e: number) {
+  return StyleSheet.create({
+    page: { padding: 24, fontSize: 8.5 * e, fontFamily: "Helvetica", color: "#111827" },
+    cabecalhoTexto: { fontSize: 7 * e, color: "#374151", marginBottom: 6, textAlign: "center" },
+    headerRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      marginBottom: 10,
+      paddingBottom: 8,
+      borderBottomWidth: 1.5,
+      borderBottomColor: "#111827",
+    },
+    empresaNome: { fontSize: 13 * e, fontWeight: 700 },
+    empresaInfo: { fontSize: 7.5 * e, color: "#4b5563" },
+    tituloOrcamento: { fontSize: 12 * e, fontWeight: 700, textAlign: "right" },
+    statusBadge: { fontSize: 7.5 * e, color: "#4b5563", textAlign: "right" },
+    clienteRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 8, fontSize: 8.5 * e },
+    secaoTitulo: { fontSize: 8 * e, fontWeight: 700, marginBottom: 3, color: "#374151", textTransform: "uppercase" },
+    tabela: { marginTop: 2, borderTopWidth: 1, borderTopColor: "#d1d5db" },
+    linhaTabela: { flexDirection: "row", borderBottomWidth: 0.5, borderBottomColor: "#e5e7eb", paddingVertical: 3 * e },
+    cabecalhoTabela: { flexDirection: "row", paddingVertical: 3 * e, backgroundColor: "#f3f4f6", fontWeight: 700 },
+    colDescricao: { flex: 3 },
+    colQtd: { flex: 1, textAlign: "right" },
+    colValor: { flex: 1.2, textAlign: "right" },
+    rodapeGrid: { flexDirection: "row", justifyContent: "space-between", marginTop: 8 },
+    extraColuna: { width: "48%" },
+    resumo: { alignSelf: "flex-end", width: 180 },
+    resumoLinha: { flexDirection: "row", justifyContent: "space-between", marginBottom: 2, fontSize: 8 * e },
+    resumoTotal: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      marginTop: 4,
+      paddingTop: 4,
+      borderTopWidth: 1,
+      borderTopColor: "#111827",
+    },
+    totalLabel: { fontSize: 10 * e, fontWeight: 700 },
+    totalValor: { fontSize: 10 * e, fontWeight: 700 },
+    assinaturaTexto: { fontSize: 7 * e },
+    rodape: { marginTop: 14, fontSize: 7 * e, color: "#9ca3af", textAlign: "center" },
+  });
+}
 
-function ExtraCompacto({ chave, dados }: { chave: string; dados: OrcamentoPdfData }) {
-  const s = stylesCompacto;
+function ExtraCompacto({ chave, dados, s }: { chave: string; dados: OrcamentoPdfData; s: ReturnType<typeof criarStylesCompacto> }) {
   if (chave === "condicoesPagamento" && (dados.formaPagamento || dados.condicoesPagamento)) {
     return (
       <View style={s.extraColuna}>
@@ -275,7 +307,7 @@ function ExtraCompacto({ chave, dados }: { chave: string; dados: OrcamentoPdfDat
   if (chave === "assinaturaAprovacao") {
     return (
       <View style={[s.extraColuna, { borderTopWidth: 1, borderTopColor: "#9ca3af", paddingTop: 3, marginTop: 10 }]}>
-        <Text style={{ fontSize: 7 }}>Assinatura do cliente</Text>
+        <Text style={s.assinaturaTexto}>Assinatura do cliente</Text>
       </View>
     );
   }
@@ -283,11 +315,13 @@ function ExtraCompacto({ chave, dados }: { chave: string; dados: OrcamentoPdfDat
 }
 
 function OrcamentoPdfCompacto({ dados, config }: { dados: OrcamentoPdfData; config: ConfigDocumentoPdf }) {
-  const s = stylesCompacto;
+  const s = criarStylesCompacto(ESCALA_POR_TAMANHO[config.tamanhoTexto]);
   const extras = extrasEmOrdem(config);
   return (
     <Document>
       <Page size="A4" style={s.page}>
+        <ImagemFundo dataUrl={config.imagemFundoDataUrl} />
+        {config.textoCabecalho && <Text style={s.cabecalhoTexto}>{config.textoCabecalho}</Text>}
         <View style={s.headerRow}>
           <View>
             <Text style={s.empresaNome}>{dados.empresa.nomeFantasia}</Text>
@@ -354,7 +388,7 @@ function OrcamentoPdfCompacto({ dados, config }: { dados: OrcamentoPdfData; conf
         {extras.length > 0 && (
           <View style={s.rodapeGrid}>
             {extras.map((chave) => (
-              <ExtraCompacto key={chave} chave={chave} dados={dados} />
+              <ExtraCompacto key={chave} chave={chave} dados={dados} s={s} />
             ))}
           </View>
         )}

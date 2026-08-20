@@ -186,8 +186,17 @@ export function getOrdemProducaoParaPdf(empresaId: string, id: string) {
             select: { logradouro: true, numero: true, bairro: true, cidade: true, uf: true },
           },
           itens: {
-            select: { descricao: true, quantidade: true, largura: true, altura: true, areaM2: true },
+            select: {
+              descricao: true,
+              quantidade: true,
+              largura: true,
+              altura: true,
+              areaM2: true,
+              precoUnitarioCentavos: true,
+              precoTotalCentavos: true,
+            },
           },
+          totalCentavos: true,
         },
       },
       etapas: { orderBy: { ordem: "asc" }, select: { descricao: true, concluida: true } },

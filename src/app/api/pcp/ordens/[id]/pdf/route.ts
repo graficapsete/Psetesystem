@@ -13,11 +13,15 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const token = await gerarLinkPublicoOrdemProducao(session.empresaId, id);
     const linkPublico = `${request.nextUrl.origin}/os/${token}`;
 
-    const buffer = await renderOrdemProducaoPdf(ordem, linkPublico);
+    const comValoresParam = request.nextUrl.searchParams.get("comValores");
+    const mostrarValores = comValoresParam === null ? undefined : comValoresParam === "1";
+    const sufixo = mostrarValores === true ? "completa" : mostrarValores === false ? "tecnica" : "";
+
+    const buffer = await renderOrdemProducaoPdf(ordem, linkPublico, mostrarValores);
     return new NextResponse(new Uint8Array(buffer), {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="os-${ordem.numero}.pdf"`,
+        "Content-Disposition": `attachment; filename="os-${ordem.numero}${sufixo ? `-${sufixo}` : ""}.pdf"`,
       },
     });
   } catch (error) {

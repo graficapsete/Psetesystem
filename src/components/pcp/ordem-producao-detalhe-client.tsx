@@ -175,11 +175,22 @@ export function OrdemProducaoDetalheClient({
               )}
             </p>
           </div>
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" asChild>
-              <a href={`/api/pcp/ordens/${ordem.id}/pdf`} target="_blank" rel="noopener noreferrer">
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" asChild title="Sem valores — para acompanhar a produção">
+              <a href={`/api/pcp/ordens/${ordem.id}/pdf?comValores=0`} target="_blank" rel="noopener noreferrer">
                 <Download className="size-3.5" />
-                Baixar OS em PDF
+                OS técnica
+              </a>
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              asChild
+              title="Com valores — comprovante do pedido para o cliente"
+            >
+              <a href={`/api/pcp/ordens/${ordem.id}/pdf?comValores=1`} target="_blank" rel="noopener noreferrer">
+                <Download className="size-3.5" />
+                OS completa
               </a>
             </Button>
             {ordem.materiaisBobina.length > 0 && (
