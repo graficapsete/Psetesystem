@@ -26,6 +26,8 @@ interface OrdemProducaoComRelacoes {
       precoTotalCentavos: number;
     }[];
     totalCentavos: number;
+    formaPagamentoRef: { nome: string } | null;
+    condicoesPagamento: string | null;
   };
   etapas: { descricao: string; concluida: boolean }[];
   responsaveis: { funcionario: { nome: string } }[];
@@ -56,6 +58,8 @@ export async function renderOrdemProducaoPdf(
     enderecoEntrega: ordem.orcamento.enderecoEntrega,
     itens: ordem.orcamento.itens,
     totalCentavos: ordem.orcamento.totalCentavos,
+    formaPagamentoNome: ordem.orcamento.formaPagamentoRef?.nome ?? null,
+    condicoesPagamento: ordem.orcamento.condicoesPagamento,
     etapas: ordem.etapas,
     responsaveis: ordem.responsaveis.map((r) => ({ nome: r.funcionario.nome })),
   };

@@ -32,6 +32,7 @@ import {
   ChevronDown,
   LayoutPanelTop,
   FileCog,
+  Wallet2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { PapelUsuario } from "@/generated/prisma/enums";
@@ -119,6 +120,12 @@ export const NAV_GROUPS: NavGroup[] = [
         href: "/financeiro/conciliacao",
         label: "Conciliação Bancária",
         icon: Landmark,
+        papeis: ["ADMIN", "FINANCEIRO"],
+      },
+      {
+        href: "/financeiro/formas-pagamento",
+        label: "Formas de Pagamento",
+        icon: Wallet2,
         papeis: ["ADMIN", "FINANCEIRO"],
       },
       {

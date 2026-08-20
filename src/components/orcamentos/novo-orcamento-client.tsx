@@ -62,12 +62,14 @@ export function NovoOrcamentoClient({
   clientes,
   vendedores,
   templates,
+  formasPagamento,
   configPadrao,
   custoFixoMensalCentavos,
 }: {
   clientes: { id: string; nome: string; enderecos: ClienteEnderecoResumo[] }[];
   vendedores: { id: string; nome: string; percentualComissao: number | null }[];
   templates: TemplateComposto[];
+  formasPagamento: { id: string; nome: string; tarifaFinanceiraPercentual: number }[];
   configPadrao: {
     margemLucro: number;
     impostoPercentual: number;
@@ -94,6 +96,7 @@ export function NovoOrcamentoClient({
       trabalho: "",
       logistica: "",
       campanha: "",
+      formaPagamentoId: "",
       formaPagamento: "",
       condicoesPagamento: "",
       tipoFaturamento: "",
@@ -597,13 +600,32 @@ export function NovoOrcamentoClient({
               <div className="grid grid-cols-3 gap-4">
                 <FormField
                   control={form.control}
-                  name="formaPagamento"
+                  name="formaPagamentoId"
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Forma de pagamento</FormLabel>
-                      <FormControl>
-                        <Input placeholder="PIX, Boleto, Cartão..." {...field} />
-                      </FormControl>
+                      <Select
+                        onValueChange={(v) => {
+                          field.onChange(v === "NENHUMA" ? "" : v);
+                          const forma = formasPagamento.find((f) => f.id === v);
+                          if (forma) form.setValue("tarifaFinanceiraPercentual", forma.tarifaFinanceiraPercentual);
+                        }}
+                        value={field.value || "NENHUMA"}
+                      >
+                        <FormControl>
+                          <SelectTrigger className="w-full">
+                            <SelectValue />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="NENHUMA">Nenhuma / outra</SelectItem>
+                          {formasPagamento.map((f) => (
+                            <SelectItem key={f.id} value={f.id}>
+                              {f.nome}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                       <FormMessage />
                     </FormItem>
                   )}

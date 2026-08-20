@@ -7,6 +7,7 @@ import {
   getConfiguracaoPrecificacao,
   getCustoFixoMensalTotal,
 } from "@/server/services/precificacao.service";
+import { listFormasPagamento } from "@/server/services/financeiro.service";
 import { NovoOrcamentoClient } from "@/components/orcamentos/novo-orcamento-client";
 
 export default async function NovoOrcamentoPage() {
@@ -14,12 +15,13 @@ export default async function NovoOrcamentoPage() {
   if (!session) redirect("/login");
   if (!["ADMIN", "VENDEDOR"].includes(session.papel)) redirect("/dashboard");
 
-  const [clientes, vendedores, templates, config, custoFixoMensalCentavos] = await Promise.all([
+  const [clientes, vendedores, templates, config, custoFixoMensalCentavos, formasPagamento] = await Promise.all([
     listClientes(session.empresaId),
     listFuncionariosAtivos(session.empresaId),
     listProdutoTemplatesComComposicao(session.empresaId),
     getConfiguracaoPrecificacao(session.empresaId),
     getCustoFixoMensalTotal(session.empresaId),
+    listFormasPagamento(session.empresaId),
   ]);
 
   return (
@@ -40,6 +42,9 @@ export default async function NovoOrcamentoPage() {
         }))}
       vendedores={vendedores}
       templates={templates}
+      formasPagamento={formasPagamento
+        .filter((f) => f.ativo)
+        .map((f) => ({ id: f.id, nome: f.nome, tarifaFinanceiraPercentual: f.tarifaFinanceiraPercentual }))}
       configPadrao={{
         margemLucro: config.margemLucroPadrao,
         impostoPercentual: config.impostoPercentualPadrao,

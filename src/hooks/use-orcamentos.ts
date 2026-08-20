@@ -66,6 +66,7 @@ export interface OrcamentoDetalhe extends OrcamentoListItem {
   logistica: string | null;
   campanha: string | null;
   formaPagamento: string | null;
+  formaPagamentoRef: { id: string; nome: string } | null;
   condicoesPagamento: string | null;
   tipoFaturamento: string | null;
   margemLucro: number;

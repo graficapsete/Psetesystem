@@ -62,6 +62,7 @@ model Empresa {
   notasFiscais           NotaFiscal[]
   entregas               Entrega[]
   configuracoesDocumento ConfiguracaoDocumentoPdf[]
+  formasPagamento        FormaPagamento[]
 }
 
 model Usuario {
@@ -421,7 +422,8 @@ model Orcamento {
   trabalho                   String?
   logistica                  String? // "Instalado" | "Retirada" | "Entrega" | outro texto livre
   campanha                   String?
-  formaPagamento             String?
+  formaPagamentoId           String?
+  formaPagamento             String? // texto livre legado — quando formaPagamentoId não é usado
   condicoesPagamento         String?
   tipoFaturamento            String?
   margemLucro                Float
@@ -438,19 +440,20 @@ model Orcamento {
   atualizadoEm               DateTime        @updatedAt
   aprovadoEm                 DateTime?
 
-  empresa          Empresa                   @relation(fields: [empresaId], references: [id], onDelete: Cascade)
-  cliente          Cliente                   @relation(fields: [clienteId], references: [id])
-  vendedor         Funcionario               @relation("Vendedor", fields: [vendedorId], references: [id])
-  atendente        Funcionario?              @relation("Atendente", fields: [atendenteId], references: [id])
-  enderecoEntrega  ClienteEndereco?          @relation(fields: [enderecoEntregaId], references: [id])
-  itens            OrcamentoItem[]
-  comissionados    OrcamentoComissionado[]
-  custosAdicionais OrcamentoCustoAdicional[]
-  arquivos         OrcamentoArquivo[]
-  ordemProducao    OrdemProducao?
-  contasReceber    ContaReceber[]
-  visualizacoes    OrcamentoVisualizacao[]
-  notasFiscais     NotaFiscal[]
+  empresa           Empresa                   @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  cliente           Cliente                   @relation(fields: [clienteId], references: [id])
+  vendedor          Funcionario               @relation("Vendedor", fields: [vendedorId], references: [id])
+  atendente         Funcionario?              @relation("Atendente", fields: [atendenteId], references: [id])
+  enderecoEntrega   ClienteEndereco?          @relation(fields: [enderecoEntregaId], references: [id])
+  formaPagamentoRef FormaPagamento?           @relation(fields: [formaPagamentoId], references: [id])
+  itens             OrcamentoItem[]
+  comissionados     OrcamentoComissionado[]
+  custosAdicionais  OrcamentoCustoAdicional[]
+  arquivos          OrcamentoArquivo[]
+  ordemProducao     OrdemProducao?
+  contasReceber     ContaReceber[]
+  visualizacoes     OrcamentoVisualizacao[]
+  notasFiscais      NotaFiscal[]
 
   @@unique([empresaId, numero])
   @@index([empresaId, status])
@@ -695,6 +698,31 @@ model OrdemProducaoResponsavel {
 }
 
 // ============ FINANCEIRO ============
+
+/**
+ * Cadastro de formas de pagamento (PIX, Boleto, Cartão etc.) — controla como
+ * o valor de um orçamento vira parcelas em Contas a Receber na conversão em
+ * Ordem de Produção (converterEmOrdemProducao) e sugere a tarifa financeira
+ * padrão do orçamento. Sem forma selecionada, o orçamento mantém o
+ * comportamento legado (parcela única D+30).
+ */
+model FormaPagamento {
+  id                          String   @id @default(cuid())
+  empresaId                   String
+  nome                        String
+  numeroParcelasPadrao        Int      @default(1)
+  intervaloDiasParcelas       Int      @default(30)
+  prazoPrimeiroVencimentoDias Int      @default(30)
+  tarifaFinanceiraPercentual  Float    @default(0)
+  ativo                       Boolean  @default(true)
+  criadoEm                    DateTime @default(now())
+
+  empresa    Empresa     @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  orcamentos Orcamento[]
+
+  @@unique([empresaId, nome])
+  @@index([empresaId])
+}
 
 model Fornecedor {
   id        String  @id @default(cuid())

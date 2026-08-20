@@ -1,5 +1,14 @@
 import { z } from "zod";
 
+export const formaPagamentoSchema = z.object({
+  nome: z.string().min(1, "Nome obrigatório"),
+  numeroParcelasPadrao: z.coerce.number().int().min(1).max(60),
+  intervaloDiasParcelas: z.coerce.number().int().min(1).max(365),
+  prazoPrimeiroVencimentoDias: z.coerce.number().int().min(0).max(365),
+  tarifaFinanceiraPercentual: z.coerce.number().min(0).max(1),
+});
+export type FormaPagamentoInput = z.infer<typeof formaPagamentoSchema>;
+
 export const fornecedorSchema = z.object({
   nome: z.string().min(1, "Nome obrigatório"),
   documento: z.string().optional().or(z.literal("")),

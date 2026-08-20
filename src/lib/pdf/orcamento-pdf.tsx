@@ -15,6 +15,7 @@ export interface OrcamentoPdfData {
   status: string;
   validadeDias: number;
   observacoes: string | null;
+  formaPagamentoNome: string | null;
   formaPagamento: string | null;
   condicoesPagamento: string | null;
   subtotalCentavos: number;
@@ -122,11 +123,13 @@ function criarStylesPadrao(e: number) {
 }
 
 function ExtraPadrao({ chave, dados, s }: { chave: string; dados: OrcamentoPdfData; s: ReturnType<typeof criarStylesPadrao> }) {
-  if (chave === "condicoesPagamento" && (dados.formaPagamento || dados.condicoesPagamento)) {
+  if (chave === "condicoesPagamento" && (dados.formaPagamentoNome || dados.formaPagamento || dados.condicoesPagamento)) {
     return (
       <View style={s.secao}>
         <Text style={s.secaoTitulo}>Forma e condições de pagamento</Text>
-        {dados.formaPagamento && <Text>{dados.formaPagamento}</Text>}
+        {(dados.formaPagamentoNome || dados.formaPagamento) && (
+          <Text>{dados.formaPagamentoNome ?? dados.formaPagamento}</Text>
+        )}
         {dados.condicoesPagamento && <Text>{dados.condicoesPagamento}</Text>}
       </View>
     );
@@ -287,11 +290,13 @@ function criarStylesCompacto(e: number) {
 }
 
 function ExtraCompacto({ chave, dados, s }: { chave: string; dados: OrcamentoPdfData; s: ReturnType<typeof criarStylesCompacto> }) {
-  if (chave === "condicoesPagamento" && (dados.formaPagamento || dados.condicoesPagamento)) {
+  if (chave === "condicoesPagamento" && (dados.formaPagamentoNome || dados.formaPagamento || dados.condicoesPagamento)) {
     return (
       <View style={s.extraColuna}>
         <Text style={s.secaoTitulo}>Pagamento</Text>
-        {dados.formaPagamento && <Text>{dados.formaPagamento}</Text>}
+        {(dados.formaPagamentoNome || dados.formaPagamento) && (
+          <Text>{dados.formaPagamentoNome ?? dados.formaPagamento}</Text>
+        )}
         {dados.condicoesPagamento && <Text>{dados.condicoesPagamento}</Text>}
       </View>
     );

@@ -11,6 +11,7 @@ interface OrcamentoComRelacoes {
   validadeDias: number;
   observacoes: string | null;
   formaPagamento: string | null;
+  formaPagamentoRef: { nome: string } | null;
   condicoesPagamento: string | null;
   subtotalCentavos: number;
   descontoCentavos: number;
@@ -34,6 +35,7 @@ export async function renderOrcamentoPdf(orcamento: OrcamentoComRelacoes): Promi
     status: orcamento.status,
     validadeDias: orcamento.validadeDias,
     observacoes: orcamento.observacoes,
+    formaPagamentoNome: orcamento.formaPagamentoRef?.nome ?? null,
     formaPagamento: orcamento.formaPagamento,
     condicoesPagamento: orcamento.condicoesPagamento,
     subtotalCentavos: orcamento.subtotalCentavos,

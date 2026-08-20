@@ -23,6 +23,7 @@ export function getOrcamento(empresaId: string, id: string) {
       vendedor: { select: { id: true, nome: true } },
       atendente: { select: { id: true, nome: true } },
       enderecoEntrega: true,
+      formaPagamentoRef: { select: { id: true, nome: true } },
       itens: { include: { produtoTemplate: { select: { nome: true, unidadeBase: true } } } },
       comissionados: { include: { funcionario: { select: { id: true, nome: true } } } },
       custosAdicionais: { orderBy: { criadoEm: "asc" } },
@@ -198,6 +199,7 @@ export async function createOrcamento(empresaId: string, data: OrcamentoInput) {
       trabalho: data.trabalho || null,
       logistica: data.logistica || null,
       campanha: data.campanha || null,
+      formaPagamentoId: data.formaPagamentoId || null,
       formaPagamento: data.formaPagamento || null,
       condicoesPagamento: data.condicoesPagamento || null,
       tipoFaturamento: data.tipoFaturamento || null,
@@ -268,7 +270,10 @@ export async function converterEmOrdemProducao(empresaId: string, orcamentoId: s
   return prisma.$transaction(async (tx) => {
     const orcamento = await tx.orcamento.findFirst({
       where: { id: orcamentoId, empresaId },
-      include: { comissionados: { include: { funcionario: { select: { nome: true } } } } },
+      include: {
+        comissionados: { include: { funcionario: { select: { nome: true } } } },
+        formaPagamentoRef: true,
+      },
     });
     if (!orcamento) throw new Error("Orçamento não encontrado");
     if (orcamento.status !== "APROVADO") throw new Error("Só é possível converter orçamentos aprovados");
@@ -300,21 +305,47 @@ export async function converterEmOrdemProducao(empresaId: string, orcamentoId: s
 
     await tx.orcamento.update({ where: { id: orcamentoId }, data: { status: "CONVERTIDO" } });
 
-    const dataVencimento = new Date();
-    dataVencimento.setDate(dataVencimento.getDate() + 30);
-    await tx.contaReceber.create({
-      data: {
-        empresaId,
-        clienteId: orcamento.clienteId,
-        orcamentoId,
-        descricao: `Orçamento #${orcamento.numero}`,
-        valorCentavos: orcamento.totalCentavos,
-        dataVencimento,
-      },
-    });
+    // Sem forma de pagamento cadastrada, mantém o comportamento legado: parcela
+    // única com vencimento D+30. Com forma selecionada, gera as parcelas segundo
+    // as regras cadastradas — o valor total é dividido em partes iguais, com o
+    // centavo residual (da divisão não exata) absorvido pela última parcela.
+    const forma = orcamento.formaPagamentoRef;
+    const numeroParcelas = forma?.numeroParcelasPadrao ?? 1;
+    const intervaloDias = forma?.intervaloDiasParcelas ?? 30;
+    const prazoPrimeiraDias = forma?.prazoPrimeiroVencimentoDias ?? 30;
+
+    const valorParcelaBase = Math.floor(orcamento.totalCentavos / numeroParcelas);
+    for (let i = 0; i < numeroParcelas; i++) {
+      const dataVencimentoParcela = new Date();
+      dataVencimentoParcela.setDate(dataVencimentoParcela.getDate() + prazoPrimeiraDias + i * intervaloDias);
+      const ultima = i === numeroParcelas - 1;
+      const valorCentavos = ultima
+        ? orcamento.totalCentavos - valorParcelaBase * (numeroParcelas - 1)
+        : valorParcelaBase;
+
+      await tx.contaReceber.create({
+        data: {
+          empresaId,
+          clienteId: orcamento.clienteId,
+          orcamentoId,
+          descricao:
+            numeroParcelas > 1
+              ? `Orçamento #${orcamento.numero} — Parcela ${i + 1}/${numeroParcelas}`
+              : `Orçamento #${orcamento.numero}`,
+          valorCentavos,
+          dataVencimento: dataVencimentoParcela,
+          numeroParcela: i + 1,
+          totalParcelas: numeroParcelas,
+        },
+      });
+    }
 
     // Comissão configurada no orçamento vira Conta a Pagar de verdade — antes ficava
     // só exibida como percentual, sem nenhum lançamento financeiro correspondente.
+    // Usa o vencimento da 1ª parcela do cliente como referência, independente de
+    // quantas parcelas o pagamento do cliente tiver.
+    const dataVencimentoComissao = new Date();
+    dataVencimentoComissao.setDate(dataVencimentoComissao.getDate() + prazoPrimeiraDias);
     for (const comissionado of orcamento.comissionados) {
       const nome = comissionado.tipo === "INTERNA" ? comissionado.funcionario?.nome : comissionado.nomeExterno;
       if (!nome) continue;
@@ -326,7 +357,7 @@ export async function converterEmOrdemProducao(empresaId: string, orcamentoId: s
           descricao: `Comissão de ${nome} — Orçamento #${orcamento.numero}`,
           categoria: "Comissão",
           valorCentavos,
-          dataVencimento,
+          dataVencimento: dataVencimentoComissao,
         },
       });
     }
@@ -342,6 +373,7 @@ export function getOrcamentoParaPdf(empresaId: string, id: string) {
       empresa: { select: { nomeFantasia: true, razaoSocial: true, cnpj: true, telefone: true, email: true } },
       cliente: { select: { nome: true, documento: true } },
       vendedor: { select: { nome: true } },
+      formaPagamentoRef: { select: { nome: true } },
       itens: true,
     },
   });
@@ -370,6 +402,7 @@ export function getOrcamentoPorTokenPublico(token: string) {
       empresa: { select: { nomeFantasia: true, razaoSocial: true, cnpj: true, telefone: true, email: true } },
       cliente: { select: { nome: true, documento: true } },
       vendedor: { select: { nome: true } },
+      formaPagamentoRef: { select: { nome: true } },
       itens: {
         select: {
           id: true,

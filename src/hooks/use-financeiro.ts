@@ -5,7 +5,18 @@ import type {
   FornecedorInput,
   ContaPagarInput,
   ContaReceberInput,
+  FormaPagamentoInput,
 } from "@/lib/validators/financeiro.schema";
+
+export interface FormaPagamento {
+  id: string;
+  nome: string;
+  numeroParcelasPadrao: number;
+  intervaloDiasParcelas: number;
+  prazoPrimeiroVencimentoDias: number;
+  tarifaFinanceiraPercentual: number;
+  ativo: boolean;
+}
 
 export interface Fornecedor {
   id: string;
@@ -61,6 +72,50 @@ async function fetchJson<T>(input: RequestInfo, init?: RequestInit): Promise<T> 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error ?? "Erro inesperado");
   return data as T;
+}
+
+// ---- Formas de pagamento ----
+export function useFormasPagamento() {
+  return useQuery({
+    queryKey: ["formas-pagamento"],
+    queryFn: () => fetchJson<FormaPagamento[]>("/api/financeiro/formas-pagamento"),
+  });
+}
+export function useCreateFormaPagamento() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data: FormaPagamentoInput) =>
+      fetchJson<FormaPagamento>("/api/financeiro/formas-pagamento", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["formas-pagamento"] }),
+  });
+}
+export function useUpdateFormaPagamento(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data: FormaPagamentoInput) =>
+      fetchJson<FormaPagamento>(`/api/financeiro/formas-pagamento/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["formas-pagamento"] }),
+  });
+}
+export function useToggleFormaPagamentoAtiva() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ativo }: { id: string; ativo: boolean }) =>
+      fetchJson(`/api/financeiro/formas-pagamento/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ativo }),
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["formas-pagamento"] }),
+  });
 }
 
 // ---- Fornecedores ----

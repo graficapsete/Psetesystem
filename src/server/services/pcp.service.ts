@@ -197,6 +197,8 @@ export function getOrdemProducaoParaPdf(empresaId: string, id: string) {
             },
           },
           totalCentavos: true,
+          formaPagamentoRef: { select: { nome: true } },
+          condicoesPagamento: true,
         },
       },
       etapas: { orderBy: { ordem: "asc" }, select: { descricao: true, concluida: true } },

@@ -358,6 +358,7 @@ export function OrcamentoDetalheClient({
         orcamento.logistica ||
         orcamento.campanha ||
         orcamento.enderecoEntrega ||
+        orcamento.formaPagamentoRef ||
         orcamento.formaPagamento ||
         orcamento.condicoesPagamento ||
         orcamento.tipoFaturamento) && (
@@ -394,10 +395,10 @@ export function OrcamentoDetalheClient({
                 </div>
               </div>
             )}
-            {orcamento.formaPagamento && (
+            {(orcamento.formaPagamentoRef || orcamento.formaPagamento) && (
               <div>
                 <div className="text-muted-foreground text-xs">Forma de pagamento</div>
-                <div>{orcamento.formaPagamento}</div>
+                <div>{orcamento.formaPagamentoRef?.nome ?? orcamento.formaPagamento}</div>
               </div>
             )}
             {orcamento.condicoesPagamento && (

@@ -49,6 +49,8 @@ export interface OrdemProducaoPdfData {
     precoTotalCentavos: number;
   }[];
   totalCentavos: number;
+  formaPagamentoNome: string | null;
+  condicoesPagamento: string | null;
   etapas: { descricao: string; concluida: boolean }[];
   responsaveis: { nome: string }[];
 }
@@ -277,6 +279,14 @@ function OrdemProducaoPdfChaoDeFabrica({ dados, config }: { dados: OrdemProducao
           )}
         </View>
 
+        {config.mostrarValores && (dados.formaPagamentoNome || dados.condicoesPagamento) && (
+          <View style={s.secao}>
+            <Text style={s.secaoTitulo}>Forma e condições de pagamento</Text>
+            {dados.formaPagamentoNome && <Text style={s.clienteInfo}>{dados.formaPagamentoNome}</Text>}
+            {dados.condicoesPagamento && <Text style={s.clienteInfo}>{dados.condicoesPagamento}</Text>}
+          </View>
+        )}
+
         {extrasEmOrdem(config).map((chave) => (
           <ExtraFabrica key={chave} chave={chave} dados={dados} s={s} />
         ))}
@@ -361,6 +371,12 @@ function OrdemProducaoPdfSimplificado({ dados, config }: { dados: OrdemProducaoP
             </View>
           ))}
         </View>
+
+        {config.mostrarValores && (dados.formaPagamentoNome || dados.condicoesPagamento) && (
+          <Text style={s.meta}>
+            {[dados.formaPagamentoNome, dados.condicoesPagamento].filter(Boolean).join(" · ")}
+          </Text>
+        )}
 
         {config.mostrarValores && (
           <View style={s.totalRow}>

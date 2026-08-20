@@ -1,5 +1,28 @@
 import { prisma } from "@/lib/prisma";
-import type { FornecedorInput, ContaPagarInput, ContaReceberInput } from "@/lib/validators/financeiro.schema";
+import type {
+  FornecedorInput,
+  ContaPagarInput,
+  ContaReceberInput,
+  FormaPagamentoInput,
+} from "@/lib/validators/financeiro.schema";
+
+// ============ FORMAS DE PAGAMENTO ============
+
+export function listFormasPagamento(empresaId: string) {
+  return prisma.formaPagamento.findMany({ where: { empresaId }, orderBy: { nome: "asc" } });
+}
+
+export function createFormaPagamento(empresaId: string, data: FormaPagamentoInput) {
+  return prisma.formaPagamento.create({ data: { empresaId, ...data } });
+}
+
+export function updateFormaPagamento(empresaId: string, id: string, data: FormaPagamentoInput) {
+  return prisma.formaPagamento.update({ where: { id, empresaId }, data });
+}
+
+export function setFormaPagamentoAtiva(empresaId: string, id: string, ativo: boolean) {
+  return prisma.formaPagamento.update({ where: { id, empresaId }, data: { ativo } });
+}
 
 // ============ FORNECEDORES ============
 

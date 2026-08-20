@@ -57,6 +57,7 @@ export const orcamentoSchema = z
     trabalho: z.string().optional().or(z.literal("")),
     logistica: z.string().optional().or(z.literal("")),
     campanha: z.string().optional().or(z.literal("")),
+    formaPagamentoId: z.string().optional().or(z.literal("")),
     formaPagamento: z.string().optional().or(z.literal("")),
     condicoesPagamento: z.string().optional().or(z.literal("")),
     tipoFaturamento: z.string().optional().or(z.literal("")),
