@@ -248,7 +248,10 @@ export async function atualizarStatusOrcamento(empresaId: string, id: string, no
  */
 export async function converterEmOrdemProducao(empresaId: string, orcamentoId: string) {
   return prisma.$transaction(async (tx) => {
-    const orcamento = await tx.orcamento.findFirst({ where: { id: orcamentoId, empresaId } });
+    const orcamento = await tx.orcamento.findFirst({
+      where: { id: orcamentoId, empresaId },
+      include: { comissionados: { include: { funcionario: { select: { nome: true } } } } },
+    });
     if (!orcamento) throw new Error("Orçamento não encontrado");
     if (orcamento.status !== "APROVADO") throw new Error("Só é possível converter orçamentos aprovados");
 
@@ -291,6 +294,24 @@ export async function converterEmOrdemProducao(empresaId: string, orcamentoId: s
         dataVencimento,
       },
     });
+
+    // Comissão configurada no orçamento vira Conta a Pagar de verdade — antes ficava
+    // só exibida como percentual, sem nenhum lançamento financeiro correspondente.
+    for (const comissionado of orcamento.comissionados) {
+      const nome = comissionado.tipo === "INTERNA" ? comissionado.funcionario?.nome : comissionado.nomeExterno;
+      if (!nome) continue;
+      const valorCentavos = Math.round(orcamento.totalCentavos * comissionado.percentual);
+      if (valorCentavos <= 0) continue;
+      await tx.contaPagar.create({
+        data: {
+          empresaId,
+          descricao: `Comissão de ${nome} — Orçamento #${orcamento.numero}`,
+          categoria: "Comissão",
+          valorCentavos,
+          dataVencimento,
+        },
+      });
+    }
 
     return ordemProducao;
   });
