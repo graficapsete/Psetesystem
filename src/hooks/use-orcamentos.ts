@@ -8,10 +8,24 @@ export interface OrcamentoListItem {
   numero: number;
   versao: number;
   status: string;
+  classificacao: string;
+  validadeDias: number;
   totalCentavos: number;
   criadoEm: string;
-  cliente: { nome: string };
-  vendedor: { nome: string };
+  cliente: { nome: string; telefone: string | null; celular: string | null };
+  vendedor: { id: string; nome: string };
+  itens: { descricao: string; produtoTemplate: { nome: string } | null }[];
+  _count: { visualizacoes: number; eventos: number };
+  visualizacoes: { visualizadoEm: string }[];
+  eventos: { tipo: string; descricao: string; criadoPorNome: string; criadoEm: string }[];
+}
+
+export interface OrcamentoEventoItem {
+  id: string;
+  tipo: string;
+  descricao: string;
+  criadoPorNome: string;
+  criadoEm: string;
 }
 
 export interface OrcamentoItemDetalhe {
@@ -93,8 +107,6 @@ export interface OrcamentoDetalhe extends OrcamentoListItem {
   arquivos: OrcamentoArquivoDetalhe[];
   ordemProducao: { id: string; numero: number } | null;
   linkPublicoToken: string | null;
-  _count: { visualizacoes: number };
-  visualizacoes: { visualizadoEm: string }[];
 }
 
 async function fetchJson<T>(input: RequestInfo, init?: RequestInit): Promise<T> {
@@ -147,6 +159,19 @@ export function useAtualizarStatusOrcamento(id: string) {
   });
 }
 
+export function useAtualizarStatusOrcamentoGenerico() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, status }: { id: string; status: "ENVIADO" | "APROVADO" | "REJEITADO" }) =>
+      fetchJson(`/api/orcamentos/${id}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["orcamentos"] }),
+  });
+}
+
 export function useConverterEmOrdemProducao(id: string) {
   const qc = useQueryClient();
   return useMutation({
@@ -171,6 +196,46 @@ export function useUploadOrcamentoArquivo(orcamentoId: string) {
       return data as OrcamentoArquivoDetalhe;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["orcamentos", orcamentoId] }),
+  });
+}
+
+export function useAtualizarClassificacaoOrcamento(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (classificacao: string) =>
+      fetchJson(`/api/orcamentos/${id}/classificacao`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ classificacao }),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["orcamentos"] });
+      qc.invalidateQueries({ queryKey: ["orcamentos", id] });
+    },
+  });
+}
+
+export function useEventosOrcamento(id: string) {
+  return useQuery({
+    queryKey: ["orcamentos", id, "eventos"],
+    queryFn: () => fetchJson<OrcamentoEventoItem[]>(`/api/orcamentos/${id}/eventos`),
+    enabled: !!id,
+  });
+}
+
+export function useCriarEventoOrcamento(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data: { tipo: string; descricao: string }) =>
+      fetchJson<OrcamentoEventoItem>(`/api/orcamentos/${id}/eventos`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["orcamentos"] });
+      qc.invalidateQueries({ queryKey: ["orcamentos", id, "eventos"] });
+    },
   });
 }
 

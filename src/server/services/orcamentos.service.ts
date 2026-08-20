@@ -8,10 +8,58 @@ export function listOrcamentos(empresaId: string) {
   return prisma.orcamento.findMany({
     where: { empresaId },
     include: {
-      cliente: { select: { nome: true } },
-      vendedor: { select: { nome: true } },
+      cliente: { select: { nome: true, telefone: true, celular: true } },
+      vendedor: { select: { id: true, nome: true } },
+      itens: {
+        take: 1,
+        orderBy: { id: "asc" },
+        select: { descricao: true, produtoTemplate: { select: { nome: true } } },
+      },
+      _count: { select: { visualizacoes: true, eventos: true } },
+      visualizacoes: { orderBy: { visualizadoEm: "desc" }, take: 1, select: { visualizadoEm: true } },
+      eventos: { orderBy: { criadoEm: "desc" }, take: 1 },
     },
     orderBy: { numero: "desc" },
+  });
+}
+
+export async function atualizarClassificacaoOrcamento(
+  empresaId: string,
+  id: string,
+  classificacao: string,
+) {
+  const orcamento = await prisma.orcamento.findFirst({ where: { id, empresaId } });
+  if (!orcamento) throw new Error("Orçamento não encontrado");
+  return prisma.orcamento.update({
+    where: { id },
+    data: { classificacao: classificacao as never },
+  });
+}
+
+export async function criarEventoOrcamento(
+  empresaId: string,
+  orcamentoId: string,
+  data: { tipo: string; descricao: string },
+  criadoPorNome: string,
+) {
+  const orcamento = await prisma.orcamento.findFirst({ where: { id: orcamentoId, empresaId } });
+  if (!orcamento) throw new Error("Orçamento não encontrado");
+  return prisma.orcamentoEvento.create({
+    data: {
+      orcamentoId,
+      tipo: data.tipo as never,
+      descricao: data.descricao,
+      criadoPorNome,
+    },
+  });
+}
+
+export async function listEventosOrcamento(empresaId: string, orcamentoId: string) {
+  const orcamento = await prisma.orcamento.findFirst({ where: { id: orcamentoId, empresaId } });
+  if (!orcamento) throw new Error("Orçamento não encontrado");
+  return prisma.orcamentoEvento.findMany({
+    where: { orcamentoId },
+    orderBy: { criadoEm: "desc" },
   });
 }
 
@@ -29,8 +77,9 @@ export function getOrcamento(empresaId: string, id: string) {
       custosAdicionais: { orderBy: { criadoEm: "asc" } },
       arquivos: { orderBy: { criadoEm: "desc" }, include: { enviadoPor: { select: { id: true, nome: true } } } },
       ordemProducao: { select: { id: true, numero: true } },
-      _count: { select: { visualizacoes: true } },
+      _count: { select: { visualizacoes: true, eventos: true } },
       visualizacoes: { orderBy: { visualizadoEm: "desc" }, take: 1, select: { visualizadoEm: true } },
+      eventos: { orderBy: { criadoEm: "desc" }, take: 1 },
     },
   });
 }

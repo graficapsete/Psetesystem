@@ -76,3 +76,25 @@ export const orcamentoSchema = z
     path: ["margemLucro"],
   });
 export type OrcamentoInput = z.infer<typeof orcamentoSchema>;
+
+export const CLASSIFICACOES_ORCAMENTO = [
+  "SEM_CLASSIFICACAO",
+  "APENAS_COTACAO",
+  "FRIO",
+  "MORNO",
+  "QUENTE",
+  "PREVISAO_FECHAMENTO_RAPIDO",
+] as const;
+
+export const classificacaoOrcamentoSchema = z.object({
+  classificacao: z.enum(CLASSIFICACOES_ORCAMENTO),
+});
+export type ClassificacaoOrcamentoInput = z.infer<typeof classificacaoOrcamentoSchema>;
+
+export const TIPOS_EVENTO_ORCAMENTO = ["LIGACAO", "REUNIAO", "EMAIL", "WHATSAPP", "NOTA"] as const;
+
+export const orcamentoEventoSchema = z.object({
+  tipo: z.enum(TIPOS_EVENTO_ORCAMENTO),
+  descricao: z.string().min(1, "Descreva o evento"),
+});
+export type OrcamentoEventoInput = z.infer<typeof orcamentoEventoSchema>;

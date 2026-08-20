@@ -23,6 +23,7 @@ export default async function OrcamentoDetalhePage({ params }: { params: Promise
         criadoEm: orcamento.criadoEm.toISOString(),
         visualizacoes: orcamento.visualizacoes.map((v) => ({ visualizadoEm: v.visualizadoEm.toISOString() })),
         arquivos: orcamento.arquivos.map((a) => ({ ...a, criadoEm: a.criadoEm.toISOString() })),
+        eventos: orcamento.eventos.map((e) => ({ ...e, criadoEm: e.criadoEm.toISOString() })),
       }}
       custoFixoMensalCentavos={custoFixoMensalCentavos}
     />

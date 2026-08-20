@@ -404,18 +404,36 @@ enum StatusOrcamento {
   CONVERTIDO
 }
 
+enum ClassificacaoOrcamento {
+  SEM_CLASSIFICACAO
+  APENAS_COTACAO
+  FRIO
+  MORNO
+  QUENTE
+  PREVISAO_FECHAMENTO_RAPIDO
+}
+
+enum TipoEventoOrcamento {
+  LIGACAO
+  REUNIAO
+  EMAIL
+  WHATSAPP
+  NOTA
+}
+
 model Orcamento {
-  id                         String          @id @default(cuid())
+  id                         String                 @id @default(cuid())
   empresaId                  String
   clienteId                  String
   vendedorId                 String
   atendenteId                String?
   enderecoEntregaId          String?
   numero                     Int
-  versao                     Int             @default(1)
+  versao                     Int                    @default(1)
   orcamentoOrigemId          String?
-  status                     StatusOrcamento @default(RASCUNHO)
-  validadeDias               Int             @default(15)
+  status                     StatusOrcamento        @default(RASCUNHO)
+  classificacao              ClassificacaoOrcamento @default(SEM_CLASSIFICACAO)
+  validadeDias               Int                    @default(15)
   observacoes                String? // observações para o cliente (exibidas no link público / PDF)
   observacoesProducao        String?
   observacoesFinanceiro      String?
@@ -429,15 +447,15 @@ model Orcamento {
   margemLucro                Float
   impostoPercentual          Float
   comissaoPercentual         Float
-  overheadPercentual         Float           @default(0.1)
-  tarifaFinanceiraPercentual Float           @default(0)
+  overheadPercentual         Float                  @default(0.1)
+  tarifaFinanceiraPercentual Float                  @default(0)
   subtotalCentavos           Int
-  descontoCentavos           Int             @default(0)
+  descontoCentavos           Int                    @default(0)
   totalCentavos              Int
-  linkPublicoToken           String?         @unique
+  linkPublicoToken           String?                @unique
   respondidoEm               DateTime?
-  criadoEm                   DateTime        @default(now())
-  atualizadoEm               DateTime        @updatedAt
+  criadoEm                   DateTime               @default(now())
+  atualizadoEm               DateTime               @updatedAt
   aprovadoEm                 DateTime?
 
   empresa           Empresa                   @relation(fields: [empresaId], references: [id], onDelete: Cascade)
@@ -454,6 +472,7 @@ model Orcamento {
   contasReceber     ContaReceber[]
   visualizacoes     OrcamentoVisualizacao[]
   notasFiscais      NotaFiscal[]
+  eventos           OrcamentoEvento[]
 
   @@unique([empresaId, numero])
   @@index([empresaId, status])
@@ -497,6 +516,22 @@ model OrcamentoVisualizacao {
   id            String   @id @default(cuid())
   orcamentoId   String
   visualizadoEm DateTime @default(now())
+
+  orcamento Orcamento @relation(fields: [orcamentoId], references: [id], onDelete: Cascade)
+
+  @@index([orcamentoId])
+}
+
+/// Histórico de acompanhamento comercial (ligação, reunião, e-mail, nota...)
+/// registrado manualmente pelo vendedor — a "régua de relacionamento" exibida
+/// na tela de Acompanhamento de Orçamentos.
+model OrcamentoEvento {
+  id            String              @id @default(cuid())
+  orcamentoId   String
+  tipo          TipoEventoOrcamento
+  descricao     String
+  criadoPorNome String
+  criadoEm      DateTime            @default(now())
 
   orcamento Orcamento @relation(fields: [orcamentoId], references: [id], onDelete: Cascade)
 
