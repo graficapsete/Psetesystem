@@ -30,6 +30,7 @@ import {
   Landmark,
   PackageCheck,
   ChevronDown,
+  LayoutPanelTop,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { PapelUsuario } from "@/generated/prisma/enums";
@@ -131,6 +132,12 @@ export const NAV_GROUPS: NavGroup[] = [
     id: "relatorios",
     label: "Relatórios",
     items: [
+      {
+        href: "/relatorios/gerencial",
+        label: "Gerencial",
+        icon: LayoutPanelTop,
+        papeis: ["ADMIN"],
+      },
       {
         href: "/relatorios/financeiro",
         label: "Financeiro",
