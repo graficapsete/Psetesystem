@@ -27,6 +27,7 @@ import {
   History,
   ScrollText,
   Landmark,
+  PackageCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { PapelUsuario } from "@/generated/prisma/enums";
@@ -53,6 +54,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/orcamentos", label: "Orçamentos", icon: FileText, papeis: ["ADMIN", "VENDEDOR"] },
       { href: "/pcp/quadro", label: "PCP", icon: Kanban, papeis: ["ADMIN", "PRODUCAO"] },
       { href: "/pcp/bobinas", label: "Bobinas", icon: LayoutGrid, papeis: ["ADMIN", "PRODUCAO"] },
+      { href: "/entregas", label: "Entregas", icon: PackageCheck, papeis: ["ADMIN", "PRODUCAO"] },
     ],
   },
   {

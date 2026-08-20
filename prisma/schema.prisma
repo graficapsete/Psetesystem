@@ -60,6 +60,7 @@ model Empresa {
   estoqueMovimentacoes EstoqueMovimentacao[]
   auditLogs            AuditLog[]
   notasFiscais         NotaFiscal[]
+  entregas             Entrega[]
 }
 
 model Usuario {
@@ -584,9 +585,38 @@ model OrdemProducao {
   etapas       OrdemProducaoEtapa[]
   responsaveis OrdemProducaoResponsavel[]
   arquivos     ArquivoArte[]
+  entrega      Entrega?
 
   @@unique([empresaId, numero])
   @@index([empresaId, colunaId])
+}
+
+// ============ ENTREGAS ============
+
+enum StatusEntrega {
+  AGUARDANDO
+  SAIU_PARA_ENTREGA
+  ENTREGUE
+}
+
+model Entrega {
+  id              String        @id @default(cuid())
+  empresaId       String
+  ordemProducaoId String        @unique
+  status          StatusEntrega @default(AGUARDANDO)
+  responsavel     String?
+  endereco        String?
+  dataPrevista    DateTime?
+  dataSaida       DateTime?
+  dataEntrega     DateTime?
+  observacoes     String?
+  criadoEm        DateTime      @default(now())
+  atualizadoEm    DateTime      @updatedAt
+
+  empresa       Empresa       @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  ordemProducao OrdemProducao @relation(fields: [ordemProducaoId], references: [id], onDelete: Cascade)
+
+  @@index([empresaId, status])
 }
 
 model OrdemProducaoEtapa {
