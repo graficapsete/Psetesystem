@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
+import { NotificacoesBell } from "@/components/layout/notificacoes-bell";
 
 interface Empresa {
   id: string;
@@ -91,6 +92,7 @@ export function Topbar({
 
       <div className="flex items-center gap-1">
         <span className="text-muted-foreground mr-2 text-sm">{usuarioNome}</span>
+        <NotificacoesBell />
         <ThemeToggle />
         <Button variant="ghost" size="icon" onClick={sair} title="Sair">
           <LogOut className="size-4" />
