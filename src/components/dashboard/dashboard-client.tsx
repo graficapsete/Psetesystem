@@ -1,11 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ArrowUp, ArrowDown } from "lucide-react";
 import { Line, LineChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { formatCentavos } from "@/lib/utils";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { formatCentavos, cn } from "@/lib/utils";
 import type { PapelUsuario } from "@/generated/prisma/enums";
+import { PERIODO_LABEL, type PeriodoDashboard } from "@/lib/dashboard-periodos";
 
 const STATUS_LABEL: Record<string, string> = {
   RASCUNHO: "Rascunho",
@@ -17,8 +21,11 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 interface DashboardData {
+  periodo: PeriodoDashboard;
   faturamentoMesCentavos: number;
+  faturamentoAnteriorCentavos: number;
   despesasMesCentavos: number;
+  despesasAnteriorCentavos: number;
   orcamentosPendentes: { quantidade: number; totalCentavos: number };
   aVencer7Dias: { receberQuantidade: number; receberCentavos: number; pagarQuantidade: number; pagarCentavos: number };
   atrasadas: { receberQuantidade: number; receberCentavos: number; pagarQuantidade: number; pagarCentavos: number };
@@ -26,6 +33,25 @@ interface DashboardData {
   ordensPorColuna: { nome: string; quantidade: number }[];
   fluxoUltimos30Dias: { data: string; entradas: number; saidas: number }[];
   ultimosOrcamentos: { id: string; numero: number; status: string; totalCentavos: number; cliente: string; criadoEm: string }[];
+}
+
+function Variacao({ atual, anterior, inverterCor = false }: { atual: number; anterior: number; inverterCor?: boolean }) {
+  if (anterior === 0) return null;
+  const variacao = (atual - anterior) / anterior;
+  if (Math.abs(variacao) < 0.005) return <span className="text-muted-foreground text-xs">estável vs. período anterior</span>;
+  const subiu = variacao > 0;
+  const bom = inverterCor ? !subiu : subiu;
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-0.5 text-xs font-medium",
+        bom ? "text-emerald-600 dark:text-emerald-400" : "text-destructive",
+      )}
+    >
+      {subiu ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />}
+      {Math.abs(variacao * 100).toFixed(1)}% vs. período anterior
+    </span>
+  );
 }
 
 export function DashboardClient({
@@ -39,6 +65,7 @@ export function DashboardClient({
   papel: PapelUsuario;
   dados: DashboardData;
 }) {
+  const router = useRouter();
   const podeVerFinanceiro = papel === "ADMIN" || papel === "FINANCEIRO";
   const podeVerVendas = papel === "ADMIN" || papel === "VENDEDOR";
   const podeVerProducao = papel === "ADMIN" || papel === "PRODUCAO";
@@ -51,27 +78,49 @@ export function DashboardClient({
 
   return (
     <div className="grid gap-4">
-      <div>
-        <h1 className="text-2xl font-semibold">Olá, {usuarioNome}</h1>
-        <p className="text-muted-foreground">Visão geral de {empresaNome}</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold">Olá, {usuarioNome}</h1>
+          <p className="text-muted-foreground">Visão geral de {empresaNome}</p>
+        </div>
+        {podeVerFinanceiro && (
+          <Select value={dados.periodo} onValueChange={(v) => router.push(`/dashboard?periodo=${v}`)}>
+            <SelectTrigger className="w-44">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {Object.entries(PERIODO_LABEL).map(([valor, label]) => (
+                <SelectItem key={valor} value={valor}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
       </div>
 
       {podeVerFinanceiro && (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           <Card>
             <CardHeader>
-              <CardTitle className="text-muted-foreground text-sm font-normal">Faturamento (mês)</CardTitle>
+              <CardTitle className="text-muted-foreground text-sm font-normal">
+                Faturamento ({PERIODO_LABEL[dados.periodo].toLowerCase()})
+              </CardTitle>
             </CardHeader>
-            <CardContent className="text-xl font-semibold text-emerald-600">
-              {formatCentavos(dados.faturamentoMesCentavos)}
+            <CardContent className="grid gap-1">
+              <div className="text-xl font-semibold text-emerald-600">{formatCentavos(dados.faturamentoMesCentavos)}</div>
+              <Variacao atual={dados.faturamentoMesCentavos} anterior={dados.faturamentoAnteriorCentavos} />
             </CardContent>
           </Card>
           <Card>
             <CardHeader>
-              <CardTitle className="text-muted-foreground text-sm font-normal">Despesas (mês)</CardTitle>
+              <CardTitle className="text-muted-foreground text-sm font-normal">
+                Despesas ({PERIODO_LABEL[dados.periodo].toLowerCase()})
+              </CardTitle>
             </CardHeader>
-            <CardContent className="text-xl font-semibold text-red-600">
-              {formatCentavos(dados.despesasMesCentavos)}
+            <CardContent className="grid gap-1">
+              <div className="text-xl font-semibold text-red-600">{formatCentavos(dados.despesasMesCentavos)}</div>
+              <Variacao atual={dados.despesasMesCentavos} anterior={dados.despesasAnteriorCentavos} inverterCor />
             </CardContent>
           </Card>
           <Card>
