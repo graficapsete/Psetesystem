@@ -350,12 +350,30 @@ model ProdutoTemplate {
   ativo       Boolean  @default(true)
   criadoEm    DateTime @default(now())
 
-  empresa            Empresa             @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  empresa            Empresa               @relation(fields: [empresaId], references: [id], onDelete: Cascade)
   composicaoInsumos  ComposicaoInsumo[]
   composicaoServicos ComposicaoServico[]
   orcamentoItens     OrcamentoItem[]
+  faixasPreco        FaixaPrecoTemplate[]
 
   @@index([empresaId])
+}
+
+/// Desconto progressivo por volume: acima de certa quantidade (m², unidades...), o
+/// preço de venda por unidade base cai para o valor desta faixa, em vez de vir da
+/// margem/imposto/comissão configurados. Ex.: 0–5 m² a R$50/m², 5,01–10 m² a R$45/m².
+model FaixaPrecoTemplate {
+  id                 String   @id @default(cuid())
+  produtoTemplateId  String
+  quantidadeMinima   Float
+  /// null = sem limite superior (última faixa, "e acima").
+  quantidadeMaxima   Float?
+  precoVendaCentavos Int
+  criadoEm           DateTime @default(now())
+
+  produtoTemplate ProdutoTemplate @relation(fields: [produtoTemplateId], references: [id], onDelete: Cascade)
+
+  @@index([produtoTemplateId])
 }
 
 model ComposicaoInsumo {

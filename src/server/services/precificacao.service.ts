@@ -9,6 +9,7 @@ import type {
   ProdutoTemplateInput,
   ComposicaoInsumoInput,
   ComposicaoServicoInput,
+  FaixaPrecoTemplateInput,
   ConfiguracaoPrecificacaoInput,
 } from "@/lib/validators/precificacao.schema";
 
@@ -188,6 +189,7 @@ export function getProdutoTemplate(empresaId: string, id: string) {
     include: {
       composicaoInsumos: { include: { insumo: true } },
       composicaoServicos: { include: { servico: { include: { maquina: true } } } },
+      faixasPreco: { orderBy: { quantidadeMinima: "asc" } },
     },
   });
 }
@@ -198,6 +200,7 @@ export function listProdutoTemplatesComComposicao(empresaId: string) {
     include: {
       composicaoInsumos: { include: { insumo: true } },
       composicaoServicos: { include: { servico: { include: { maquina: true } } } },
+      faixasPreco: { orderBy: { quantidadeMinima: "asc" } },
     },
     orderBy: { nome: "asc" },
   });
@@ -271,6 +274,23 @@ export async function addComposicaoServico(empresaId: string, templateId: string
 export async function removeComposicaoServico(empresaId: string, templateId: string, composicaoId: string) {
   await assertTemplateDaEmpresa(empresaId, templateId);
   return prisma.composicaoServico.delete({ where: { id: composicaoId, produtoTemplateId: templateId } });
+}
+
+export async function addFaixaPreco(empresaId: string, templateId: string, data: FaixaPrecoTemplateInput) {
+  await assertTemplateDaEmpresa(empresaId, templateId);
+  return prisma.faixaPrecoTemplate.create({
+    data: {
+      produtoTemplateId: templateId,
+      quantidadeMinima: data.quantidadeMinima,
+      quantidadeMaxima: data.quantidadeMaxima ?? null,
+      precoVendaCentavos: data.precoVendaCentavos,
+    },
+  });
+}
+
+export async function removeFaixaPreco(empresaId: string, templateId: string, faixaId: string) {
+  await assertTemplateDaEmpresa(empresaId, templateId);
+  return prisma.faixaPrecoTemplate.delete({ where: { id: faixaId, produtoTemplateId: templateId } });
 }
 
 /**

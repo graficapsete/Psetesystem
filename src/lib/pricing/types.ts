@@ -52,6 +52,21 @@ export interface CalcularItemInput {
   config: ConfiguracaoPrecificacaoCalc;
   /** Largura/altura/qtd. de peças reais — opcional; quando informado, habilita perda por encaixe na bobina e custo de tinta por m². */
   dimensoes?: DimensoesItemCalc;
+  /**
+   * Preço de venda por unidade base (ex.: R$/m²) vindo de uma faixa de preço por
+   * quantidade do template — quando informado, substitui o preço derivado da
+   * margem/imposto/comissão configurados (o custo continua calculado normalmente;
+   * lucro/imposto/comissão passam a ser residuais sobre este preço, igual à venda direta).
+   */
+  precoManualPorUnidadeBaseCentavos?: number;
+}
+
+/** Uma faixa de preço por quantidade de um ProdutoTemplate — ex.: de 5,01 a 10 m², R$ 38,00/m². */
+export interface FaixaPrecoCalc {
+  quantidadeMinima: number;
+  /** null = sem limite superior (última faixa). */
+  quantidadeMaxima: number | null;
+  precoVendaCentavos: number;
 }
 
 export interface ResultadoCalculoItem {

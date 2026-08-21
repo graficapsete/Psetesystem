@@ -9,6 +9,7 @@ import type {
   ProdutoTemplateInput,
   ComposicaoInsumoInput,
   ComposicaoServicoInput,
+  FaixaPrecoTemplateInput,
   ConfiguracaoPrecificacaoInput,
 } from "@/lib/validators/precificacao.schema";
 
@@ -82,9 +83,17 @@ export interface ComposicaoServicoItem {
   servico: Servico;
 }
 
+export interface FaixaPrecoItem {
+  id: string;
+  quantidadeMinima: number;
+  quantidadeMaxima: number | null;
+  precoVendaCentavos: number;
+}
+
 export interface ProdutoTemplateDetalhe extends ProdutoTemplateListItem {
   composicaoInsumos: ComposicaoInsumoItem[];
   composicaoServicos: ComposicaoServicoItem[];
+  faixasPreco: FaixaPrecoItem[];
 }
 
 export interface ConfiguracaoPrecificacao {
@@ -204,6 +213,30 @@ export function useRemoveComposicaoServico(templateId: string) {
   return useMutation({
     mutationFn: (composicaoId: string) =>
       fetchJson(`/api/precificacao/templates/${templateId}/composicao-servicos/${composicaoId}`, {
+        method: "DELETE",
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["templates", templateId] }),
+  });
+}
+
+export function useAddFaixaPreco(templateId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data: FaixaPrecoTemplateInput) =>
+      fetchJson(`/api/precificacao/templates/${templateId}/faixas-preco`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["templates", templateId] }),
+  });
+}
+
+export function useRemoveFaixaPreco(templateId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (faixaId: string) =>
+      fetchJson(`/api/precificacao/templates/${templateId}/faixas-preco/${faixaId}`, {
         method: "DELETE",
       }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["templates", templateId] }),

@@ -9,6 +9,7 @@ import {
   categorizarCustos,
   calcularContribuicaoCustoFixo,
   diluirCustoNosItens,
+  encontrarFaixaPreco,
 } from "./engine";
 import type { CalcularItemInput, CategorizacaoCustosInput } from "./types";
 
@@ -124,7 +125,54 @@ describe("calcularCustoHoraMaquina", () => {
   });
 });
 
+describe("encontrarFaixaPreco", () => {
+  const faixas = [
+    { quantidadeMinima: 0, quantidadeMaxima: 5, precoVendaCentavos: 5000 },
+    { quantidadeMinima: 5.01, quantidadeMaxima: 10, precoVendaCentavos: 4500 },
+    { quantidadeMinima: 10.01, quantidadeMaxima: null, precoVendaCentavos: 4000 },
+  ];
+
+  it("encontra a faixa que cobre a quantidade", () => {
+    expect(encontrarFaixaPreco(faixas, 3)?.precoVendaCentavos).toBe(5000);
+    expect(encontrarFaixaPreco(faixas, 7)?.precoVendaCentavos).toBe(4500);
+  });
+
+  it("cobre a última faixa sem limite superior", () => {
+    expect(encontrarFaixaPreco(faixas, 500)?.precoVendaCentavos).toBe(4000);
+  });
+
+  it("retorna null quando nenhuma faixa cobre a quantidade (buraco entre faixas)", () => {
+    expect(encontrarFaixaPreco(faixas, 5.005)).toBeNull();
+  });
+
+  it("retorna null quando não há faixas cadastradas", () => {
+    expect(encontrarFaixaPreco([], 3)).toBeNull();
+  });
+});
+
 describe("calcularItem", () => {
+  it("usa o preço por unidade base da faixa quando informado, com lucro residual", () => {
+    const input: CalcularItemInput = {
+      composicaoInsumos: [
+        { quantidadePorUnidadeBase: 1, insumo: { custoUnitarioCentavos: 1000, percentualPerda: 0.1 } },
+      ],
+      composicaoServicos: [],
+      quantidadeUnidadeBase: 5,
+      config: configPadrao,
+      precoManualPorUnidadeBaseCentavos: 3000,
+    };
+    const resultado = calcularItem(input);
+
+    expect(resultado.custoTotalCentavos).toBe(6050);
+    expect(resultado.precoTotalCentavos).toBe(15000);
+    expect(resultado.impostoCentavos).toBe(Math.round(15000 * configPadrao.impostoPercentual));
+    expect(resultado.comissaoCentavos).toBe(Math.round(15000 * configPadrao.comissaoVendedor));
+    expect(resultado.lucroCentavos).toBe(
+      15000 - resultado.custoTotalCentavos - resultado.impostoCentavos - resultado.comissaoCentavos,
+    );
+  });
+
+
   it("calcula custo de materiais com perda e preço final com margem/imposto/comissão", () => {
     // Banner: 1 insumo (lona, 1000 centavos/m², 10% de perda), 5m² de área.
     const input: CalcularItemInput = {

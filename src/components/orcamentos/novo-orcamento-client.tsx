@@ -49,6 +49,7 @@ import {
   categorizarCustos,
   calcularContribuicaoCustoFixo,
   diluirCustoNosItens,
+  encontrarFaixaPreco,
 } from "@/lib/pricing/engine";
 import type { UnidadeReferenciaServico } from "@/lib/pricing/types";
 import { formatCentavos, formatPercentual, cn } from "@/lib/utils";
@@ -77,6 +78,7 @@ interface TemplateComposto {
       maquina: { custoHoraCalculadoCentavos: number } | null;
     };
   }[];
+  faixasPreco: { quantidadeMinima: number; quantidadeMaxima: number | null; precoVendaCentavos: number }[];
 }
 
 interface ClienteEnderecoResumo {
@@ -326,6 +328,7 @@ export function NovoOrcamentoClient({
           ? calcularAreaM2(item.largura, item.altura, item.quantidade)
           : null;
       const quantidadeUnidadeBase = areaM2 ?? item.quantidade;
+      const faixaAplicada = encontrarFaixaPreco(template.faixasPreco, quantidadeUnidadeBase);
 
       return calcularItem({
         composicaoInsumos: template.composicaoInsumos,
@@ -343,6 +346,7 @@ export function NovoOrcamentoClient({
           item.largura && item.altura
             ? { larguraMetros: item.largura, alturaMetros: item.altura, quantidadePecas: item.quantidade }
             : undefined,
+        precoManualPorUnidadeBaseCentavos: faixaAplicada?.precoVendaCentavos,
       });
     });
   }, [valoresItens, templates, config]);
@@ -1233,6 +1237,17 @@ export function NovoOrcamentoClient({
                 const precoManual = form.watch(`itens.${index}.precoManualCentavos`);
                 const isVendaDireta = precoManual != null;
 
+                const larguraItem = form.watch(`itens.${index}.largura`);
+                const alturaItem = form.watch(`itens.${index}.altura`);
+                const quantidadeItem = form.watch(`itens.${index}.quantidade`);
+                const areaM2Item =
+                  template?.unidadeBase === "M2" && larguraItem && alturaItem
+                    ? calcularAreaM2(larguraItem, alturaItem, quantidadeItem)
+                    : null;
+                const faixaAplicadaItem = template
+                  ? encontrarFaixaPreco(template.faixasPreco, areaM2Item ?? quantidadeItem ?? 0)
+                  : null;
+
                 return (
                   <div key={fieldItem.id} className="grid gap-3 rounded-md border p-3">
                     {isVendaDireta ? (
@@ -1462,7 +1477,14 @@ export function NovoOrcamentoClient({
                         </div>
                         <Separator />
                         <div className="flex items-center justify-between">
-                          <span className="text-muted-foreground text-xs">Preço final do item</span>
+                          <span className="text-muted-foreground text-xs">
+                            Preço final do item
+                            {faixaAplicadaItem && (
+                              <span className="ml-1.5 text-emerald-600 dark:text-emerald-400">
+                                (faixa de preço aplicada)
+                              </span>
+                            )}
+                          </span>
                           <span className="font-semibold">{formatCentavos(resultado.precoTotalCentavos)}</span>
                         </div>
                       </div>

@@ -58,6 +58,18 @@ export const composicaoServicoSchema = z.object({
 });
 export type ComposicaoServicoInput = z.infer<typeof composicaoServicoSchema>;
 
+export const faixaPrecoTemplateSchema = z
+  .object({
+    quantidadeMinima: z.coerce.number().min(0),
+    quantidadeMaxima: z.coerce.number().min(0).optional(),
+    precoVendaCentavos: z.coerce.number().int().min(0),
+  })
+  .refine((d) => d.quantidadeMaxima == null || d.quantidadeMaxima > d.quantidadeMinima, {
+    message: "A quantidade máxima deve ser maior que a mínima",
+    path: ["quantidadeMaxima"],
+  });
+export type FaixaPrecoTemplateInput = z.infer<typeof faixaPrecoTemplateSchema>;
+
 export const configuracaoPrecificacaoSchema = z
   .object({
     margemLucroPadrao: z.coerce.number().min(0).max(0.95),

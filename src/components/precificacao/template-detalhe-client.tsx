@@ -24,8 +24,10 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import {
   composicaoInsumoSchema,
   composicaoServicoSchema,
+  faixaPrecoTemplateSchema,
   type ComposicaoInsumoInput,
   type ComposicaoServicoInput,
+  type FaixaPrecoTemplateInput,
 } from "@/lib/validators/precificacao.schema";
 import {
   useProdutoTemplate,
@@ -33,6 +35,8 @@ import {
   useRemoveComposicaoInsumo,
   useAddComposicaoServico,
   useRemoveComposicaoServico,
+  useAddFaixaPreco,
+  useRemoveFaixaPreco,
   templatesApi,
   type ProdutoTemplateDetalhe,
   type Insumo,
@@ -40,7 +44,7 @@ import {
   type ConfiguracaoPrecificacao,
 } from "@/hooks/use-precificacao";
 import type { ProdutoTemplateInput } from "@/lib/validators/precificacao.schema";
-import { calcularItem } from "@/lib/pricing/engine";
+import { calcularItem, encontrarFaixaPreco } from "@/lib/pricing/engine";
 import { CurrencyInput } from "@/components/precificacao/currency-input";
 import { formatCentavos, formatPercentual, cn } from "@/lib/utils";
 
@@ -80,6 +84,7 @@ export function TemplateDetalheClient({
 
       <ComposicaoInsumosCard template={template} insumosDisponiveis={insumosDisponiveis} />
       <ComposicaoServicosCard template={template} servicosDisponiveis={servicosDisponiveis} />
+      <FaixasPrecoCard template={template} />
       <SimuladorCard template={template} config={config} />
     </div>
   );
@@ -387,6 +392,161 @@ function AddComposicaoServicoDialog({
   );
 }
 
+function FaixasPrecoCard({ template }: { template: ProdutoTemplateDetalhe }) {
+  const remover = useRemoveFaixaPreco(template.id);
+
+  async function excluir(id: string) {
+    try {
+      await remover.mutateAsync(id);
+      toast.success("Faixa de preço removida");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro inesperado");
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader className="flex-row items-center justify-between">
+        <div>
+          <CardTitle>Faixas de preço por quantidade</CardTitle>
+          <CardDescription>
+            Desconto progressivo por volume — acima de cada faixa, o preço por{" "}
+            {UNIDADE_BASE_LABEL[template.unidadeBase] ?? template.unidadeBase} muda para o valor definido, em vez do
+            calculado pela margem padrão. Isso afeta o preço real do orçamento quando este produto for usado.
+          </CardDescription>
+        </div>
+        <AddFaixaPrecoDialog templateId={template.id} />
+      </CardHeader>
+      <CardContent>
+        {template.faixasPreco.length === 0 ? (
+          <p className="text-muted-foreground text-sm">
+            Nenhuma faixa cadastrada — o preço continua vindo da margem/imposto/comissão padrão para qualquer
+            quantidade.
+          </p>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>De</TableHead>
+                <TableHead>Até</TableHead>
+                <TableHead>Preço por {UNIDADE_BASE_LABEL[template.unidadeBase] ?? template.unidadeBase}</TableHead>
+                <TableHead className="text-right"></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {template.faixasPreco.map((f) => (
+                <TableRow key={f.id}>
+                  <TableCell>{f.quantidadeMinima}</TableCell>
+                  <TableCell>{f.quantidadeMaxima != null ? f.quantidadeMaxima : "sem limite"}</TableCell>
+                  <TableCell className="font-medium">{formatCentavos(f.precoVendaCentavos)}</TableCell>
+                  <TableCell className="text-right">
+                    <Button variant="ghost" size="icon" onClick={() => excluir(f.id)}>
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function AddFaixaPrecoDialog({ templateId }: { templateId: string }) {
+  const [open, setOpen] = useState(false);
+  const adicionar = useAddFaixaPreco(templateId);
+  const form = useForm<FaixaPrecoTemplateInput>({
+    resolver: zodResolver(faixaPrecoTemplateSchema),
+    defaultValues: { quantidadeMinima: 0, quantidadeMaxima: undefined, precoVendaCentavos: 0 },
+  });
+
+  async function onSubmit(values: FaixaPrecoTemplateInput) {
+    try {
+      await adicionar.mutateAsync(values);
+      toast.success("Faixa de preço adicionada");
+      form.reset({ quantidadeMinima: 0, quantidadeMaxima: undefined, precoVendaCentavos: 0 });
+      setOpen(false);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro inesperado");
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button size="sm" variant="outline">
+          <Plus className="size-3.5" />
+          Adicionar faixa
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Adicionar faixa de preço</DialogTitle>
+        </DialogHeader>
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-4">
+            <div className="grid grid-cols-2 gap-4">
+              <FormField
+                control={form.control}
+                name="quantidadeMinima"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Quantidade mínima</FormLabel>
+                    <FormControl>
+                      <Input type="number" step="0.01" min="0" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="quantidadeMaxima"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Quantidade máxima (opcional)</FormLabel>
+                    <FormControl>
+                      <Input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        placeholder="Sem limite superior"
+                        value={field.value ?? ""}
+                        onChange={(e) => field.onChange(e.target.value === "" ? undefined : e.target.value)}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
+            <FormField
+              control={form.control}
+              name="precoVendaCentavos"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Preço de venda por unidade base nesta faixa</FormLabel>
+                  <FormControl>
+                    <CurrencyInput value={field.value} onChange={field.onChange} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <DialogFooter>
+              <Button type="submit" disabled={adicionar.isPending}>
+                {adicionar.isPending ? "Salvando..." : "Adicionar"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </Form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function SimuladorCard({
   template,
   config,
@@ -399,6 +559,11 @@ function SimuladorCard({
     template.precoVendaManualCentavos ?? undefined,
   );
   const atualizarTemplate = templatesApi.useUpdate(template.id);
+
+  const faixaAplicada = useMemo(
+    () => encontrarFaixaPreco(template.faixasPreco, quantidade),
+    [template.faixasPreco, quantidade],
+  );
 
   const resultado = useMemo(() => {
     if (template.composicaoInsumos.length === 0 && template.composicaoServicos.length === 0) return null;
@@ -428,8 +593,9 @@ function SimuladorCard({
         comissaoVendedor: config.comissaoVendedorPadrao,
         overheadPercentual: config.overheadPercentual,
       },
+      precoManualPorUnidadeBaseCentavos: faixaAplicada?.precoVendaCentavos,
     });
-  }, [template, quantidade, config]);
+  }, [template, quantidade, config, faixaAplicada]);
 
   // Custo por unidade base no ponto simulado — base de comparação para o preço manual,
   // já que o preço sugerido do produto é sempre "por unidade base", independente da
@@ -512,6 +678,13 @@ function SimuladorCard({
             <div>
               <div className="text-muted-foreground">Preço de venda</div>
               <div className="text-lg font-semibold">{formatCentavos(resultado.precoTotalCentavos)}</div>
+              {faixaAplicada && (
+                <div className="text-xs text-emerald-600 dark:text-emerald-400">
+                  Faixa aplicada: {faixaAplicada.quantidadeMinima}–{faixaAplicada.quantidadeMaxima ?? "∞"} (
+                  {formatCentavos(faixaAplicada.precoVendaCentavos)}/
+                  {UNIDADE_BASE_LABEL[template.unidadeBase] ?? template.unidadeBase})
+                </div>
+              )}
             </div>
           </div>
         ) : (

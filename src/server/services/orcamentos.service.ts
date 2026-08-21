@@ -6,6 +6,7 @@ import {
   calcularAreaM2,
   validarTaxas,
   diluirCustoNosItens,
+  encontrarFaixaPreco,
 } from "@/lib/pricing/engine";
 import type { OrcamentoInput } from "@/lib/validators/orcamento.schema";
 import type { UnidadeReferenciaServico } from "@/lib/pricing/types";
@@ -141,6 +142,7 @@ async function calcularItensOrcamento(
         include: {
           composicaoInsumos: { include: { insumo: true } },
           composicaoServicos: { include: { servico: { include: { maquina: true } } } },
+          faixasPreco: true,
         },
       });
       if (!template) throw new Error("Template de produto não encontrado");
@@ -150,6 +152,7 @@ async function calcularItensOrcamento(
           ? calcularAreaM2(item.largura, item.altura, item.quantidade)
           : null;
       const quantidadeUnidadeBase = areaM2 ?? item.quantidade;
+      const faixaAplicada = encontrarFaixaPreco(template.faixasPreco, quantidadeUnidadeBase);
 
       const resultado = calcularItem({
         composicaoInsumos: template.composicaoInsumos.map((ci) => ({
@@ -179,6 +182,7 @@ async function calcularItensOrcamento(
           item.largura && item.altura
             ? { larguraMetros: item.largura, alturaMetros: item.altura, quantidadePecas: item.quantidade }
             : undefined,
+        precoManualPorUnidadeBaseCentavos: faixaAplicada?.precoVendaCentavos,
       });
 
       return {

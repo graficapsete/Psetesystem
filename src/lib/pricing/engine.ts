@@ -5,6 +5,7 @@ import type {
   ConfiguracaoPrecificacaoCalc,
   CategorizacaoCustosInput,
   CategorizacaoCustos,
+  FaixaPrecoCalc,
 } from "./types";
 
 /** Soma das 3 taxas percentuais que compõem o preço final sobre o preço de venda. */
@@ -98,14 +99,28 @@ export function calcularItem(input: CalcularItemInput): ResultadoCalculoItem {
   const custoTotalCentavos = Math.round(custoDiretoCentavos * (1 + config.overheadPercentual));
   const overheadCentavos = custoTotalCentavos - custoDiretoCentavos;
 
-  const taxa = taxaTotalPercentual(config);
-  const { valido } = validarTaxas(config);
-  const precoTotalCentavos = valido ? Math.round(custoTotalCentavos / (1 - taxa)) : custoTotalCentavos;
+  let precoTotalCentavos: number;
+  let lucroCentavos: number;
+  let impostoCentavos: number;
+  let comissaoCentavos: number;
 
-  // Valor em R$ de cada taxa sobre o preço final — custoTotal + estes 3 = precoTotal.
-  const lucroCentavos = Math.round(precoTotalCentavos * config.margemLucro);
-  const impostoCentavos = Math.round(precoTotalCentavos * config.impostoPercentual);
-  const comissaoCentavos = precoTotalCentavos - custoTotalCentavos - lucroCentavos - impostoCentavos;
+  if (input.precoManualPorUnidadeBaseCentavos != null) {
+    // Faixa de preço por quantidade: o preço vem fixado por unidade base, não da
+    // fórmula de margem — lucro vira residual, igual ao item de venda direta.
+    precoTotalCentavos = Math.round(input.precoManualPorUnidadeBaseCentavos * quantidadeUnidadeBase);
+    impostoCentavos = Math.round(precoTotalCentavos * config.impostoPercentual);
+    comissaoCentavos = Math.round(precoTotalCentavos * config.comissaoVendedor);
+    lucroCentavos = precoTotalCentavos - custoTotalCentavos - impostoCentavos - comissaoCentavos;
+  } else {
+    const taxa = taxaTotalPercentual(config);
+    const { valido } = validarTaxas(config);
+    precoTotalCentavos = valido ? Math.round(custoTotalCentavos / (1 - taxa)) : custoTotalCentavos;
+
+    // Valor em R$ de cada taxa sobre o preço final — custoTotal + estes 3 = precoTotal.
+    lucroCentavos = Math.round(precoTotalCentavos * config.margemLucro);
+    impostoCentavos = Math.round(precoTotalCentavos * config.impostoPercentual);
+    comissaoCentavos = precoTotalCentavos - custoTotalCentavos - lucroCentavos - impostoCentavos;
+  }
 
   return {
     custoMateriaisCentavos,
@@ -125,6 +140,21 @@ export function calcularItem(input: CalcularItemInput): ResultadoCalculoItem {
 /** Área em m² a partir de largura/altura (metros) e quantidade de peças. */
 export function calcularAreaM2(largura: number, altura: number, quantidade: number): number {
   return largura * altura * quantidade;
+}
+
+/**
+ * Encontra a faixa de preço por quantidade cujo intervalo [quantidadeMinima,
+ * quantidadeMaxima] cobre a quantidade informada — usada para aplicar desconto
+ * progressivo por volume (ex.: 1 a 5 m² a R$50/m², 5,01 a 10 m² a R$45/m²...).
+ * quantidadeMaxima null = sem limite superior. Retorna null se nenhuma faixa
+ * cobrir a quantidade (ex.: template sem faixas cadastradas).
+ */
+export function encontrarFaixaPreco(faixas: FaixaPrecoCalc[], quantidade: number): FaixaPrecoCalc | null {
+  return (
+    faixas.find(
+      (f) => quantidade >= f.quantidadeMinima && (f.quantidadeMaxima == null || quantidade <= f.quantidadeMaxima),
+    ) ?? null
+  );
 }
 
 /**
