@@ -37,6 +37,8 @@ export const orcamentoCustoAdicionalSchema = z
     horas: z.coerce.number().min(0).optional(),
     valorHoraCentavos: z.coerce.number().int().min(0).optional(),
     valorCentavos: z.coerce.number().int().min(0),
+    // Se true, o valor é somado ao preço dos itens em vez de aparecer como linha própria no orçamento/PDF.
+    diluirNosItens: z.boolean(),
   })
   .refine((d) => d.tipo !== "HORA_HOMEM" || (d.horas != null && d.valorHoraCentavos != null), {
     message: "Informe horas e valor da hora",

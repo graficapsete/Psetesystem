@@ -76,6 +76,7 @@ export default async function EditarOrcamentoPage({ params }: { params: Promise<
       horas: c.horas ?? undefined,
       valorHoraCentavos: c.valorHoraCentavos ?? undefined,
       valorCentavos: c.valorCentavos,
+      diluirNosItens: c.diluirNosItens,
     })),
   };
 

@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -47,6 +48,7 @@ import {
   taxaTotalPercentual,
   categorizarCustos,
   calcularContribuicaoCustoFixo,
+  diluirCustoNosItens,
 } from "@/lib/pricing/engine";
 import type { UnidadeReferenciaServico } from "@/lib/pricing/types";
 import { formatCentavos, formatPercentual, cn } from "@/lib/utils";
@@ -87,6 +89,16 @@ interface ClienteEnderecoResumo {
 }
 
 const LOGISTICA_OPCOES = ["Instalado", "Entrega", "Retirada"];
+
+function valorCustoAdicional(c: {
+  tipo: string;
+  horas?: number;
+  valorHoraCentavos?: number;
+  valorCentavos?: number;
+}): number {
+  if (c.tipo === "HORA_HOMEM") return Math.round((c.horas || 0) * (c.valorHoraCentavos || 0));
+  return c.valorCentavos || 0;
+}
 
 const REGIOES_DESLOCAMENTO = ["Salvador", "Região Metropolitana"] as const;
 
@@ -335,14 +347,28 @@ export function NovoOrcamentoClient({
     });
   }, [valoresItens, templates, config]);
 
-  const subtotalCentavos = resultadosItens.reduce((soma, r) => soma + (r?.precoTotalCentavos ?? 0), 0);
-  const totalCentavos = Math.max(0, subtotalCentavos - (descontoCentavos || 0));
-
   const custosAdicionaisValores = useWatch({ control: form.control, name: "custosAdicionais" }) ?? [];
-  const custosAdicionaisTotalCentavos = custosAdicionaisValores.reduce((soma, c) => {
-    if (c.tipo === "HORA_HOMEM") return soma + Math.round((c.horas || 0) * (c.valorHoraCentavos || 0));
-    return soma + (c.valorCentavos || 0);
-  }, 0);
+  const custosAdicionaisTotalCentavos = custosAdicionaisValores.reduce(
+    (soma, c) => soma + valorCustoAdicional(c),
+    0,
+  );
+  // O vendedor escolhe, por custo adicional, se ele aparece como linha própria no
+  // orçamento (somado direto ao total) ou é diluído no preço dos itens — nos dois
+  // casos é efetivamente cobrado, só muda como aparece no documento.
+  const custosVisiveisCentavos = custosAdicionaisValores
+    .filter((c) => !c.diluirNosItens)
+    .reduce((soma, c) => soma + valorCustoAdicional(c), 0);
+  const custosDiluirCentavos = custosAdicionaisTotalCentavos - custosVisiveisCentavos;
+
+  const itensAjustados = diluirCustoNosItens(
+    resultadosItens.map((r, i) => ({
+      precoTotalCentavos: r?.precoTotalCentavos ?? 0,
+      quantidade: valoresItens[i]?.quantidade || 1,
+    })),
+    custosDiluirCentavos,
+  );
+  const subtotalCentavos = itensAjustados.reduce((soma, i) => soma + i.precoTotalCentavos, 0);
+  const totalCentavos = Math.max(0, subtotalCentavos + custosVisiveisCentavos - (descontoCentavos || 0));
 
   const custoDosItensCentavos = resultadosItens.reduce((soma, r) => soma + (r?.custoTotalCentavos ?? 0), 0);
   const custoTotalOrcamento = custoDosItensCentavos + custosAdicionaisTotalCentavos;
@@ -949,6 +975,7 @@ export function NovoOrcamentoClient({
                           valorCentavos: 0,
                           horas: undefined,
                           valorHoraCentavos: undefined,
+                          diluirNosItens: false,
                         })
                       }
                     >
@@ -965,6 +992,7 @@ export function NovoOrcamentoClient({
                             valorCentavos: item.valorCentavos,
                             horas: undefined,
                             valorHoraCentavos: undefined,
+                            diluirNosItens: false,
                           })
                         }
                       >
@@ -991,6 +1019,7 @@ export function NovoOrcamentoClient({
                           valorCentavos: 0,
                           horas: 1,
                           valorHoraCentavos: 0,
+                          diluirNosItens: false,
                         })
                       }
                     >
@@ -1007,6 +1036,7 @@ export function NovoOrcamentoClient({
                             valorCentavos: item.valorHoraCentavos,
                             horas: 1,
                             valorHoraCentavos: item.valorHoraCentavos,
+                            diluirNosItens: false,
                           })
                         }
                       >
@@ -1024,6 +1054,7 @@ export function NovoOrcamentoClient({
                       valorCentavos: data.valorCentavos,
                       horas: undefined,
                       valorHoraCentavos: undefined,
+                      diluirNosItens: false,
                     })
                   }
                 />
@@ -1038,7 +1069,8 @@ export function NovoOrcamentoClient({
                 const horas = form.watch(`custosAdicionais.${index}.horas`);
                 const valorHora = form.watch(`custosAdicionais.${index}.valorHoraCentavos`);
                 return (
-                  <div key={fieldItem.id} className="flex items-end gap-2 rounded-md border p-3">
+                  <div key={fieldItem.id} className="grid gap-2 rounded-md border p-3">
+                  <div className="flex items-end gap-2">
                     <FormField
                       control={form.control}
                       name={`custosAdicionais.${index}.descricao`}
@@ -1108,12 +1140,39 @@ export function NovoOrcamentoClient({
                       <Trash2 className="size-4" />
                     </Button>
                   </div>
+                  <FormField
+                    control={form.control}
+                    name={`custosAdicionais.${index}.diluirNosItens`}
+                    render={({ field }) => (
+                      <label className="flex items-center gap-2 text-xs">
+                        <Checkbox checked={field.value} onCheckedChange={(v) => field.onChange(v === true)} />
+                        <span className="text-muted-foreground">
+                          Diluir no preço dos itens (não aparece como linha separada no orçamento)
+                        </span>
+                      </label>
+                    )}
+                  />
+                  </div>
                 );
               })}
               {fieldsCustosAdicionais.length > 0 && (
-                <div className="flex justify-between border-t pt-2 text-sm">
-                  <span className="text-muted-foreground">Total de custos adicionais</span>
-                  <span className="font-medium">{formatCentavos(custosAdicionaisTotalCentavos)}</span>
+                <div className="grid gap-1 border-t pt-2 text-sm">
+                  {custosVisiveisCentavos > 0 && (
+                    <div className="flex justify-between text-muted-foreground">
+                      <span>No orçamento (linha própria)</span>
+                      <span>{formatCentavos(custosVisiveisCentavos)}</span>
+                    </div>
+                  )}
+                  {custosDiluirCentavos > 0 && (
+                    <div className="flex justify-between text-muted-foreground">
+                      <span>Diluído no preço dos itens</span>
+                      <span>{formatCentavos(custosDiluirCentavos)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between font-medium">
+                    <span>Total de custos adicionais</span>
+                    <span>{formatCentavos(custosAdicionaisTotalCentavos)}</span>
+                  </div>
                 </div>
               )}
             </CardContent>
@@ -1441,9 +1500,17 @@ export function NovoOrcamentoClient({
             </CardHeader>
             <CardContent className="grid gap-3">
               <div className="flex items-center justify-between text-sm">
-                <span className="text-muted-foreground">Subtotal</span>
+                <span className="text-muted-foreground">
+                  Subtotal (itens{custosDiluirCentavos > 0 ? ", já com custos diluídos" : ""})
+                </span>
                 <span>{formatCentavos(subtotalCentavos)}</span>
               </div>
+              {custosVisiveisCentavos > 0 && (
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-muted-foreground">Custos adicionais (no orçamento)</span>
+                  <span>{formatCentavos(custosVisiveisCentavos)}</span>
+                </div>
+              )}
               <FormField
                 control={form.control}
                 name="descontoCentavos"

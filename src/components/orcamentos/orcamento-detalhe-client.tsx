@@ -209,6 +209,10 @@ export function OrcamentoDetalheClient({
 
   const custoDosItensCentavos = orcamento.itens.reduce((soma, i) => soma + i.custoTotalCentavos, 0);
   const custosAdicionaisTotalCentavos = orcamento.custosAdicionais.reduce((soma, c) => soma + c.valorCentavos, 0);
+  const custosVisiveisCentavos = orcamento.custosAdicionais
+    .filter((c) => !c.diluirNosItens)
+    .reduce((soma, c) => soma + c.valorCentavos, 0);
+  const custosDiluidosCentavos = custosAdicionaisTotalCentavos - custosVisiveisCentavos;
   const custoTotalOrcamento = custoDosItensCentavos + custosAdicionaisTotalCentavos;
   // Comissão e imposto "reais" incidem sobre o que foi de fato faturado
   // (totalCentavos, já líquido do desconto concedido) — não sobre o subtotal teórico
@@ -475,9 +479,17 @@ export function OrcamentoDetalheClient({
 
           <div className="mt-4 ml-auto grid max-w-xs gap-2">
             <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">Subtotal</span>
+              <span className="text-muted-foreground">
+                Subtotal (itens{custosDiluidosCentavos > 0 ? ", já com custos diluídos" : ""})
+              </span>
               <span>{formatCentavos(orcamento.subtotalCentavos)}</span>
             </div>
+            {custosVisiveisCentavos > 0 && (
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Custos adicionais (no orçamento)</span>
+                <span>{formatCentavos(custosVisiveisCentavos)}</span>
+              </div>
+            )}
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">Desconto</span>
               <span>-{formatCentavos(orcamento.descontoCentavos)}</span>
@@ -636,12 +648,17 @@ export function OrcamentoDetalheClient({
           <CardContent className="grid gap-2">
             {orcamento.custosAdicionais.map((c) => (
               <div key={c.id} className="flex items-center justify-between text-sm">
-                <span>
+                <span className="flex items-center gap-2">
                   {c.descricao}{" "}
                   {c.tipo === "HORA_HOMEM" && c.horas != null && c.valorHoraCentavos != null && (
                     <span className="text-muted-foreground">
                       ({c.horas}h × {formatCentavos(c.valorHoraCentavos)})
                     </span>
+                  )}
+                  {c.diluirNosItens && (
+                    <Badge variant="outline" className="text-xs font-normal">
+                      Diluído nos itens
+                    </Badge>
                   )}
                 </span>
                 <span className="font-medium">{formatCentavos(c.valorCentavos)}</span>

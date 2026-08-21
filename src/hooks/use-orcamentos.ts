@@ -61,6 +61,7 @@ export interface OrcamentoCustoAdicionalDetalhe {
   horas: number | null;
   valorHoraCentavos: number | null;
   valorCentavos: number;
+  diluirNosItens: boolean;
 }
 
 export interface OrcamentoArquivoDetalhe {

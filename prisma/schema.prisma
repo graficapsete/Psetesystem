@@ -508,6 +508,8 @@ model OrcamentoCustoAdicional {
   horas             Float? // só para HORA_HOMEM
   valorHoraCentavos Int? // só para HORA_HOMEM
   valorCentavos     Int // valor total (para HORA_HOMEM = horas * valorHoraCentavos)
+  /// Se true, o valor é somado ao preço dos itens (proporcionalmente) em vez de aparecer como linha própria no orçamento/PDF.
+  diluirNosItens    Boolean  @default(false)
   criadoEm          DateTime @default(now())
 
   orcamento Orcamento @relation(fields: [orcamentoId], references: [id], onDelete: Cascade)

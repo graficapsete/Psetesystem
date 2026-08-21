@@ -128,6 +128,45 @@ export function calcularAreaM2(largura: number, altura: number, quantidade: numb
 }
 
 /**
+ * Distribui um custo adicional (frete, hora homem etc. marcado para "diluir
+ * nos itens") proporcionalmente ao preço de cada item, em vez de aparecer
+ * como linha própria no orçamento — o cliente só vê o preço dos itens já
+ * embutindo o custo, sem uma linha extra chamando atenção. O custo em si
+ * continua contabilizado à parte (categorizarCustos) para a margem real bater
+ * certo; isto só redistribui o lado da receita. O último item absorve a
+ * sobra do arredondamento para o total bater exatamente com custoDiluirCentavos.
+ */
+export function diluirCustoNosItens<T extends { precoTotalCentavos: number; quantidade: number }>(
+  itens: T[],
+  custoDiluirCentavos: number,
+): { precoTotalCentavos: number; precoUnitarioCentavos: number }[] {
+  if (itens.length === 0) return [];
+  if (custoDiluirCentavos <= 0) {
+    return itens.map((item) => ({
+      precoTotalCentavos: item.precoTotalCentavos,
+      precoUnitarioCentavos: Math.round(item.precoTotalCentavos / item.quantidade),
+    }));
+  }
+
+  const subtotalCentavos = itens.reduce((soma, item) => soma + item.precoTotalCentavos, 0);
+  let acumuladoCentavos = 0;
+
+  return itens.map((item, index) => {
+    const ultimo = index === itens.length - 1;
+    const parcelaCentavos = ultimo
+      ? custoDiluirCentavos - acumuladoCentavos
+      : Math.round(
+          (subtotalCentavos > 0 ? item.precoTotalCentavos / subtotalCentavos : 1 / itens.length) *
+            custoDiluirCentavos,
+        );
+    acumuladoCentavos += parcelaCentavos;
+
+    const precoTotalCentavos = item.precoTotalCentavos + parcelaCentavos;
+    return { precoTotalCentavos, precoUnitarioCentavos: Math.round(precoTotalCentavos / item.quantidade) };
+  });
+}
+
+/**
  * Calcula um item de "venda direta" (avulso, sem ProdutoTemplate) — usado para
  * revenda de terceiros ou serviços pontuais fora do motor de composição.
  * Custo e preço são informados manualmente (por unidade); não recebe rateio de

@@ -8,6 +8,7 @@ import {
   decomporItemPersistido,
   categorizarCustos,
   calcularContribuicaoCustoFixo,
+  diluirCustoNosItens,
 } from "./engine";
 import type { CalcularItemInput, CategorizacaoCustosInput } from "./types";
 
@@ -21,6 +22,43 @@ const configPadrao = {
 describe("calcularAreaM2", () => {
   it("multiplica largura x altura x quantidade", () => {
     expect(calcularAreaM2(2, 1.5, 3)).toBe(9);
+  });
+});
+
+describe("diluirCustoNosItens", () => {
+  it("distribui proporcionalmente ao preço de cada item e soma exatamente o custo diluído", () => {
+    const itens = [
+      { precoTotalCentavos: 6000, quantidade: 1 },
+      { precoTotalCentavos: 4000, quantidade: 2 },
+    ];
+    const resultado = diluirCustoNosItens(itens, 1000);
+    expect(resultado[0].precoTotalCentavos).toBe(6600);
+    expect(resultado[1].precoTotalCentavos).toBe(4400);
+    expect(resultado[1].precoUnitarioCentavos).toBe(2200);
+    const somaAcrescimo = resultado.reduce((s, r, i) => s + (r.precoTotalCentavos - itens[i].precoTotalCentavos), 0);
+    expect(somaAcrescimo).toBe(1000);
+  });
+
+  it("com um único item, absorve o custo inteiro nele", () => {
+    const itens = [{ precoTotalCentavos: 5000, quantidade: 1 }];
+    const resultado = diluirCustoNosItens(itens, 777);
+    expect(resultado[0].precoTotalCentavos).toBe(5777);
+  });
+
+  it("com subtotal zero, divide igualmente entre os itens", () => {
+    const itens = [
+      { precoTotalCentavos: 0, quantidade: 1 },
+      { precoTotalCentavos: 0, quantidade: 1 },
+    ];
+    const resultado = diluirCustoNosItens(itens, 100);
+    expect(resultado[0].precoTotalCentavos + resultado[1].precoTotalCentavos).toBe(100);
+  });
+
+  it("sem custo a diluir, mantém os preços originais e calcula o preço unitário", () => {
+    const itens = [{ precoTotalCentavos: 3000, quantidade: 3 }];
+    const resultado = diluirCustoNosItens(itens, 0);
+    expect(resultado[0].precoTotalCentavos).toBe(3000);
+    expect(resultado[0].precoUnitarioCentavos).toBe(1000);
   });
 });
 

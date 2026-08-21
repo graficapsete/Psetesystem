@@ -1,6 +1,12 @@
 import { randomBytes } from "crypto";
 import { prisma } from "@/lib/prisma";
-import { calcularItem, calcularItemVendaDireta, calcularAreaM2, validarTaxas } from "@/lib/pricing/engine";
+import {
+  calcularItem,
+  calcularItemVendaDireta,
+  calcularAreaM2,
+  validarTaxas,
+  diluirCustoNosItens,
+} from "@/lib/pricing/engine";
 import type { OrcamentoInput } from "@/lib/validators/orcamento.schema";
 import type { UnidadeReferenciaServico } from "@/lib/pricing/types";
 import { formatCentavos } from "@/lib/utils";
@@ -238,7 +244,38 @@ function montarCustosAdicionais(data: OrcamentoInput) {
     horas: c.tipo === "HORA_HOMEM" ? (c.horas ?? 0) : null,
     valorHoraCentavos: c.tipo === "HORA_HOMEM" ? (c.valorHoraCentavos ?? 0) : null,
     valorCentavos: c.tipo === "HORA_HOMEM" ? Math.round((c.horas ?? 0) * (c.valorHoraCentavos ?? 0)) : c.valorCentavos,
+    diluirNosItens: c.diluirNosItens ?? false,
   }));
+}
+
+/**
+ * O vendedor escolhe, por custo adicional, se ele aparece como linha própria
+ * no orçamento (custosVisiveisCentavos, somado direto ao total) ou se é
+ * diluído proporcionalmente no preço dos itens (para o cliente não ver uma
+ * linha extra) — nos dois casos o valor é efetivamente cobrado, só muda como
+ * aparece no documento. Sem isso os custos adicionais nunca eram somados ao
+ * total faturado, só entravam na conta de margem/piso de preço.
+ */
+function aplicarCustosAdicionaisAoTotal<T extends { precoTotalCentavos: number; quantidade: number }>(
+  itensCalculados: T[],
+  custosAdicionaisCriar: { valorCentavos: number; diluirNosItens: boolean }[],
+) {
+  const custosVisiveisCentavos = custosAdicionaisCriar
+    .filter((c) => !c.diluirNosItens)
+    .reduce((soma, c) => soma + c.valorCentavos, 0);
+  const custosDiluirCentavos = custosAdicionaisCriar
+    .filter((c) => c.diluirNosItens)
+    .reduce((soma, c) => soma + c.valorCentavos, 0);
+
+  const ajustes = diluirCustoNosItens(itensCalculados, custosDiluirCentavos);
+  const itensFinais = itensCalculados.map((item, i) => ({
+    ...item,
+    precoTotalCentavos: ajustes[i].precoTotalCentavos,
+    precoUnitarioCentavos: ajustes[i].precoUnitarioCentavos,
+  }));
+
+  const subtotalCentavos = itensFinais.reduce((soma, i) => soma + i.precoTotalCentavos, 0);
+  return { itensFinais, subtotalCentavos, custosVisiveisCentavos };
 }
 
 /**
@@ -265,10 +302,12 @@ export async function createOrcamento(empresaId: string, data: OrcamentoInput, p
   if (!valido) throw new Error(mensagem);
 
   const itensCalculados = await calcularItensOrcamento(empresaId, data.itens, config);
-
-  const subtotalCentavos = itensCalculados.reduce((soma, i) => soma + i.precoTotalCentavos, 0);
-  const totalCentavos = Math.max(0, subtotalCentavos - data.descontoCentavos);
   const custosAdicionaisCriar = montarCustosAdicionais(data);
+  const { itensFinais, subtotalCentavos, custosVisiveisCentavos } = aplicarCustosAdicionaisAoTotal(
+    itensCalculados,
+    custosAdicionaisCriar,
+  );
+  const totalCentavos = Math.max(0, subtotalCentavos + custosVisiveisCentavos - data.descontoCentavos);
   const custoTotalGeralCentavos =
     itensCalculados.reduce((soma, i) => soma + i.custoTotalCentavos, 0) +
     custosAdicionaisCriar.reduce((soma, c) => soma + c.valorCentavos, 0);
@@ -305,7 +344,7 @@ export async function createOrcamento(empresaId: string, data: OrcamentoInput, p
       subtotalCentavos,
       descontoCentavos: data.descontoCentavos,
       totalCentavos,
-      itens: { create: itensCalculados },
+      itens: { create: itensFinais },
       comissionados: { create: comissionadosCriar },
       custosAdicionais: { create: custosAdicionaisCriar },
     },
@@ -344,10 +383,12 @@ export async function updateOrcamento(empresaId: string, id: string, data: Orcam
   if (!valido) throw new Error(mensagem);
 
   const itensCalculados = await calcularItensOrcamento(empresaId, data.itens, config);
-
-  const subtotalCentavos = itensCalculados.reduce((soma, i) => soma + i.precoTotalCentavos, 0);
-  const totalCentavos = Math.max(0, subtotalCentavos - data.descontoCentavos);
   const custosAdicionaisCriar = montarCustosAdicionais(data);
+  const { itensFinais, subtotalCentavos, custosVisiveisCentavos } = aplicarCustosAdicionaisAoTotal(
+    itensCalculados,
+    custosAdicionaisCriar,
+  );
+  const totalCentavos = Math.max(0, subtotalCentavos + custosVisiveisCentavos - data.descontoCentavos);
   const custoTotalGeralCentavos =
     itensCalculados.reduce((soma, i) => soma + i.custoTotalCentavos, 0) +
     custosAdicionaisCriar.reduce((soma, c) => soma + c.valorCentavos, 0);
@@ -393,8 +434,8 @@ export async function updateOrcamento(empresaId: string, id: string, data: Orcam
     // Nested `create` dentro de um `update()` exige a forma relacional
     // (`produtoTemplate: { connect }`) em vez do FK escalar — createMany
     // separado evita essa ambiguidade e é o mesmo padrão para as 3 tabelas.
-    if (itensCalculados.length > 0) {
-      await tx.orcamentoItem.createMany({ data: itensCalculados.map((i) => ({ ...i, orcamentoId: id })) });
+    if (itensFinais.length > 0) {
+      await tx.orcamentoItem.createMany({ data: itensFinais.map((i) => ({ ...i, orcamentoId: id })) });
     }
     if (comissionadosCriar.length > 0) {
       await tx.orcamentoComissionado.createMany({
@@ -494,6 +535,7 @@ export async function criarNovaVersaoOrcamento(empresaId: string, id: string) {
           horas: c.horas,
           valorHoraCentavos: c.valorHoraCentavos,
           valorCentavos: c.valorCentavos,
+          diluirNosItens: c.diluirNosItens,
         })),
       },
     },
