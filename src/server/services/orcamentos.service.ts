@@ -3,6 +3,9 @@ import { prisma } from "@/lib/prisma";
 import { calcularItem, calcularItemVendaDireta, calcularAreaM2, validarTaxas } from "@/lib/pricing/engine";
 import type { OrcamentoInput } from "@/lib/validators/orcamento.schema";
 import type { UnidadeReferenciaServico } from "@/lib/pricing/types";
+import { formatCentavos } from "@/lib/utils";
+
+type PapelSessao = "ADMIN" | "VENDEDOR" | "PRODUCAO" | "FINANCEIRO";
 
 export function listOrcamentos(empresaId: string) {
   return prisma.orcamento.findMany({
@@ -93,23 +96,14 @@ async function proximoNumeroOrcamento(empresaId: string): Promise<number> {
   return (ultimo?.numero ?? 0) + 1;
 }
 
-/**
- * Cria o orçamento recalculando cada item a partir do template + composição
- * usando o motor de precificação (lib/pricing/engine.ts) — nunca confia em
- * preços vindos do cliente.
- */
-export async function createOrcamento(empresaId: string, data: OrcamentoInput) {
-  const config = {
-    margemLucro: data.margemLucro,
-    impostoPercentual: data.impostoPercentual,
-    comissaoVendedor: data.comissaoPercentual,
-    overheadPercentual: data.overheadPercentual,
-  };
-  const { valido, mensagem } = validarTaxas(config);
-  if (!valido) throw new Error(mensagem);
-
-  const itensCalculados = await Promise.all(
-    data.itens.map(async (item) => {
+/** Recalcula cada item a partir do template + composição usando o motor de precificação — nunca confia em preços vindos do cliente. */
+async function calcularItensOrcamento(
+  empresaId: string,
+  itens: OrcamentoInput["itens"],
+  config: { margemLucro: number; impostoPercentual: number; comissaoVendedor: number; overheadPercentual: number },
+) {
+  return Promise.all(
+    itens.map(async (item) => {
       if (!item.produtoTemplateId) {
         // Item de "venda direta" (avulso, sem template) — custo/preço vêm do
         // vendedor, não do motor de composição, e não recebem overhead.
@@ -198,14 +192,12 @@ export async function createOrcamento(empresaId: string, data: OrcamentoInput) {
       };
     }),
   );
+}
 
-  const subtotalCentavos = itensCalculados.reduce((soma, i) => soma + i.precoTotalCentavos, 0);
-  const totalCentavos = Math.max(0, subtotalCentavos - data.descontoCentavos);
-  const numero = await proximoNumeroOrcamento(empresaId);
-
+async function validarAtendenteEEndereco(empresaId: string, data: OrcamentoInput) {
   // Nunca confia em IDs relacionados vindos do cliente sem confirmar que pertencem
   // a esta empresa (atendente) ou a este cliente (endereço de entrega) — mesma
-  // regra já aplicada ao produtoTemplateId acima.
+  // regra já aplicada ao produtoTemplateId em calcularItensOrcamento.
   const atendenteId = data.atendenteId || null;
   if (atendenteId) {
     const atendente = await prisma.funcionario.findFirst({ where: { id: atendenteId, empresaId } });
@@ -218,8 +210,11 @@ export async function createOrcamento(empresaId: string, data: OrcamentoInput) {
     });
     if (!endereco) throw new Error("Endereço de entrega não encontrado");
   }
+  return { atendenteId, enderecoEntregaId };
+}
 
-  const comissionadosCriar = await Promise.all(
+async function montarComissionados(empresaId: string, data: OrcamentoInput) {
+  return Promise.all(
     (data.comissionados ?? []).map(async (c) => {
       if (c.tipo === "INTERNA") {
         const funcionario = await prisma.funcionario.findFirst({
@@ -231,17 +226,57 @@ export async function createOrcamento(empresaId: string, data: OrcamentoInput) {
       return { funcionarioId: null, nomeExterno: c.nomeExterno || null, tipo: c.tipo, percentual: c.percentual };
     }),
   );
+}
 
-  // Para HORA_HOMEM o valor total nunca vem do cliente — é sempre recalculado
-  // aqui a partir de horas × valor da hora, para não confiar em um total
-  // divergente enviado pelo formulário.
-  const custosAdicionaisCriar = (data.custosAdicionais ?? []).map((c) => ({
+// Para HORA_HOMEM o valor total nunca vem do cliente — é sempre recalculado
+// aqui a partir de horas × valor da hora, para não confiar em um total
+// divergente enviado pelo formulário.
+function montarCustosAdicionais(data: OrcamentoInput) {
+  return (data.custosAdicionais ?? []).map((c) => ({
     tipo: c.tipo,
     descricao: c.descricao,
     horas: c.tipo === "HORA_HOMEM" ? (c.horas ?? 0) : null,
     valorHoraCentavos: c.tipo === "HORA_HOMEM" ? (c.valorHoraCentavos ?? 0) : null,
     valorCentavos: c.tipo === "HORA_HOMEM" ? Math.round((c.horas ?? 0) * (c.valorHoraCentavos ?? 0)) : c.valorCentavos,
   }));
+}
+
+/**
+ * Piso de preço: o total faturado (já líquido do desconto) não pode ficar
+ * abaixo do custo total estimado do orçamento. Um VENDEDOR é bloqueado; só um
+ * ADMIN pode salvar mesmo assim (venda estratégica abaixo do custo,
+ * retenção de cliente etc.) — mesmo padrão já usado no limite de desconto.
+ */
+function verificarPisoDePreco(totalCentavos: number, custoTotalGeralCentavos: number, papel: PapelSessao) {
+  if (totalCentavos >= custoTotalGeralCentavos || papel === "ADMIN") return;
+  throw new Error(
+    `O preço final (${formatCentavos(totalCentavos)}) ficaria abaixo do custo total estimado (${formatCentavos(custoTotalGeralCentavos)}) — peça para um administrador salvar assim, ou ajuste o desconto/itens.`,
+  );
+}
+
+export async function createOrcamento(empresaId: string, data: OrcamentoInput, papel: PapelSessao) {
+  const config = {
+    margemLucro: data.margemLucro,
+    impostoPercentual: data.impostoPercentual,
+    comissaoVendedor: data.comissaoPercentual,
+    overheadPercentual: data.overheadPercentual,
+  };
+  const { valido, mensagem } = validarTaxas(config);
+  if (!valido) throw new Error(mensagem);
+
+  const itensCalculados = await calcularItensOrcamento(empresaId, data.itens, config);
+
+  const subtotalCentavos = itensCalculados.reduce((soma, i) => soma + i.precoTotalCentavos, 0);
+  const totalCentavos = Math.max(0, subtotalCentavos - data.descontoCentavos);
+  const custosAdicionaisCriar = montarCustosAdicionais(data);
+  const custoTotalGeralCentavos =
+    itensCalculados.reduce((soma, i) => soma + i.custoTotalCentavos, 0) +
+    custosAdicionaisCriar.reduce((soma, c) => soma + c.valorCentavos, 0);
+  verificarPisoDePreco(totalCentavos, custoTotalGeralCentavos, papel);
+
+  const numero = await proximoNumeroOrcamento(empresaId);
+  const { atendenteId, enderecoEntregaId } = await validarAtendenteEEndereco(empresaId, data);
+  const comissionadosCriar = await montarComissionados(empresaId, data);
 
   return prisma.orcamento.create({
     data: {
@@ -275,6 +310,100 @@ export async function createOrcamento(empresaId: string, data: OrcamentoInput) {
       custosAdicionais: { create: custosAdicionaisCriar },
     },
     include: { itens: true, comissionados: true, custosAdicionais: true },
+  });
+}
+
+/**
+ * Edita um orçamento existente — só permitido em RASCUNHO (uma vez enviado
+ * ao cliente, qualquer alteração vira uma nova versão, não uma edição
+ * silenciosa do mesmo registro). Recalcula tudo do zero com o motor de
+ * precificação, exatamente como createOrcamento, e substitui itens,
+ * comissionados e custos adicionais dentro de uma transação.
+ */
+export async function updateOrcamento(empresaId: string, id: string, data: OrcamentoInput, papel: PapelSessao) {
+  const existente = await prisma.orcamento.findFirst({ where: { id, empresaId } });
+  if (!existente) throw new Error("Orçamento não encontrado");
+  if (existente.status !== "RASCUNHO") {
+    throw new Error("Só é possível editar orçamentos em rascunho — envie uma nova versão a partir deste.");
+  }
+
+  const config = {
+    margemLucro: data.margemLucro,
+    impostoPercentual: data.impostoPercentual,
+    comissaoVendedor: data.comissaoPercentual,
+    overheadPercentual: data.overheadPercentual,
+  };
+  const { valido, mensagem } = validarTaxas(config);
+  if (!valido) throw new Error(mensagem);
+
+  const itensCalculados = await calcularItensOrcamento(empresaId, data.itens, config);
+
+  const subtotalCentavos = itensCalculados.reduce((soma, i) => soma + i.precoTotalCentavos, 0);
+  const totalCentavos = Math.max(0, subtotalCentavos - data.descontoCentavos);
+  const custosAdicionaisCriar = montarCustosAdicionais(data);
+  const custoTotalGeralCentavos =
+    itensCalculados.reduce((soma, i) => soma + i.custoTotalCentavos, 0) +
+    custosAdicionaisCriar.reduce((soma, c) => soma + c.valorCentavos, 0);
+  verificarPisoDePreco(totalCentavos, custoTotalGeralCentavos, papel);
+
+  const { atendenteId, enderecoEntregaId } = await validarAtendenteEEndereco(empresaId, data);
+  const comissionadosCriar = await montarComissionados(empresaId, data);
+
+  return prisma.$transaction(async (tx) => {
+    await tx.orcamentoItem.deleteMany({ where: { orcamentoId: id } });
+    await tx.orcamentoComissionado.deleteMany({ where: { orcamentoId: id } });
+    await tx.orcamentoCustoAdicional.deleteMany({ where: { orcamentoId: id } });
+
+    await tx.orcamento.update({
+      where: { id },
+      data: {
+        clienteId: data.clienteId,
+        vendedorId: data.vendedorId,
+        atendenteId,
+        enderecoEntregaId,
+        validadeDias: data.validadeDias,
+        observacoes: data.observacoes || null,
+        observacoesProducao: data.observacoesProducao || null,
+        observacoesFinanceiro: data.observacoesFinanceiro || null,
+        trabalho: data.trabalho || null,
+        logistica: data.logistica || null,
+        campanha: data.campanha || null,
+        formaPagamentoId: data.formaPagamentoId || null,
+        formaPagamento: data.formaPagamento || null,
+        condicoesPagamento: data.condicoesPagamento || null,
+        tipoFaturamento: data.tipoFaturamento || null,
+        margemLucro: data.margemLucro,
+        impostoPercentual: data.impostoPercentual,
+        comissaoPercentual: data.comissaoPercentual,
+        overheadPercentual: data.overheadPercentual,
+        tarifaFinanceiraPercentual: data.tarifaFinanceiraPercentual,
+        subtotalCentavos,
+        descontoCentavos: data.descontoCentavos,
+        totalCentavos,
+      },
+    });
+
+    // Nested `create` dentro de um `update()` exige a forma relacional
+    // (`produtoTemplate: { connect }`) em vez do FK escalar — createMany
+    // separado evita essa ambiguidade e é o mesmo padrão para as 3 tabelas.
+    if (itensCalculados.length > 0) {
+      await tx.orcamentoItem.createMany({ data: itensCalculados.map((i) => ({ ...i, orcamentoId: id })) });
+    }
+    if (comissionadosCriar.length > 0) {
+      await tx.orcamentoComissionado.createMany({
+        data: comissionadosCriar.map((c) => ({ ...c, orcamentoId: id })),
+      });
+    }
+    if (custosAdicionaisCriar.length > 0) {
+      await tx.orcamentoCustoAdicional.createMany({
+        data: custosAdicionaisCriar.map((c) => ({ ...c, orcamentoId: id })),
+      });
+    }
+
+    return tx.orcamento.findUniqueOrThrow({
+      where: { id },
+      include: { itens: true, comissionados: true, custosAdicionais: true },
+    });
   });
 }
 

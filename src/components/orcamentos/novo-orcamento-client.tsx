@@ -14,7 +14,7 @@ import { Separator } from "@/components/ui/separator";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { orcamentoSchema, type OrcamentoInput } from "@/lib/validators/orcamento.schema";
-import { useCreateOrcamento } from "@/hooks/use-orcamentos";
+import { useCreateOrcamento, useUpdateOrcamento } from "@/hooks/use-orcamentos";
 import { CurrencyInput, PercentInput } from "@/components/precificacao/currency-input";
 import {
   calcularItem,
@@ -65,6 +65,7 @@ export function NovoOrcamentoClient({
   formasPagamento,
   configPadrao,
   custoFixoMensalCentavos,
+  edicao,
 }: {
   clientes: { id: string; nome: string; enderecos: ClienteEnderecoResumo[] }[];
   vendedores: { id: string; nome: string; percentualComissao: number | null }[];
@@ -78,13 +79,17 @@ export function NovoOrcamentoClient({
     tarifaFinanceiraPercentual: number;
   };
   custoFixoMensalCentavos: number;
+  /** Presente quando esta tela está editando um orçamento existente (só permitido em rascunho), em vez de criar um novo. */
+  edicao?: { orcamentoId: string; numero: number; dadosIniciais: OrcamentoInput };
 }) {
   const router = useRouter();
   const criar = useCreateOrcamento();
+  const atualizar = useUpdateOrcamento(edicao?.orcamentoId ?? "");
+  const salvando = edicao ? atualizar.isPending : criar.isPending;
 
   const form = useForm<OrcamentoInput>({
     resolver: zodResolver(orcamentoSchema),
-    defaultValues: {
+    defaultValues: edicao?.dadosIniciais ?? {
       clienteId: "",
       vendedorId: "",
       atendenteId: "",
@@ -242,9 +247,15 @@ export function NovoOrcamentoClient({
 
   async function onSubmit(values: OrcamentoInput) {
     try {
-      const criado = await criar.mutateAsync(values);
-      toast.success("Orçamento criado");
-      router.push(`/orcamentos/${criado.id}`);
+      if (edicao) {
+        await atualizar.mutateAsync(values);
+        toast.success("Orçamento atualizado");
+        router.push(`/orcamentos/${edicao.orcamentoId}`);
+      } else {
+        const criado = await criar.mutateAsync(values);
+        toast.success("Orçamento criado");
+        router.push(`/orcamentos/${criado.id}`);
+      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Erro inesperado");
     }
@@ -253,7 +264,7 @@ export function NovoOrcamentoClient({
   return (
     <div className="grid gap-4">
       <div>
-        <h1 className="text-2xl font-semibold">Novo orçamento</h1>
+        <h1 className="text-2xl font-semibold">{edicao ? `Editar orçamento #${edicao.numero}` : "Novo orçamento"}</h1>
         <p className="text-muted-foreground">
           O preço de cada item é calculado automaticamente pelo motor de precificação
         </p>
@@ -287,9 +298,9 @@ export function NovoOrcamentoClient({
               type="submit"
               size="sm"
               className="col-span-2 sm:col-span-1"
-              disabled={criar.isPending || fields.length === 0 || taxaInvalida}
+              disabled={salvando || fields.length === 0 || taxaInvalida}
             >
-              {criar.isPending ? "Salvando..." : "Salvar orçamento"}
+              {salvando ? "Salvando..." : "Salvar orçamento"}
             </Button>
           </div>
 
@@ -1312,8 +1323,8 @@ export function NovoOrcamentoClient({
               )}
 
               <div>
-                <Button type="submit" disabled={criar.isPending || fields.length === 0 || taxaInvalida}>
-                  {criar.isPending ? "Salvando..." : "Salvar orçamento"}
+                <Button type="submit" disabled={salvando || fields.length === 0 || taxaInvalida}>
+                  {salvando ? "Salvando..." : "Salvar orçamento"}
                 </Button>
               </div>
             </CardContent>

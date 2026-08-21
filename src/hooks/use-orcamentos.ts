@@ -30,6 +30,7 @@ export interface OrcamentoEventoItem {
 
 export interface OrcamentoItemDetalhe {
   id: string;
+  produtoTemplateId: string | null;
   descricao: string;
   quantidade: number;
   largura: number | null;
@@ -141,6 +142,22 @@ export function useCreateOrcamento() {
         body: JSON.stringify(data),
       }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["orcamentos"] }),
+  });
+}
+
+export function useUpdateOrcamento(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data: OrcamentoInput) =>
+      fetchJson<{ id: string }>(`/api/orcamentos/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["orcamentos"] });
+      qc.invalidateQueries({ queryKey: ["orcamentos", id] });
+    },
   });
 }
 

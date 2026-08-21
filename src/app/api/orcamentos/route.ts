@@ -20,7 +20,7 @@ export async function POST(request: NextRequest) {
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Dados inválidos" }, { status: 400 });
     }
-    const orcamento = await createOrcamento(session.empresaId, parsed.data);
+    const orcamento = await createOrcamento(session.empresaId, parsed.data, session.papel);
     return NextResponse.json(orcamento, { status: 201 });
   } catch (error) {
     const authResponse = authErrorResponse(error);
