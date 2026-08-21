@@ -66,6 +66,7 @@ export interface ProdutoTemplateListItem {
   categoria: string | null;
   unidadeBase: string;
   descricao: string | null;
+  precoVendaManualCentavos: number | null;
   ativo: boolean;
 }
 

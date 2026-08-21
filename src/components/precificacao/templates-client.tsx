@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { Plus, Settings2, Library } from "lucide-react";
+import { Plus, Settings2, Library, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -25,15 +25,32 @@ import { produtoTemplateSchema, type ProdutoTemplateInput } from "@/lib/validato
 import { templatesApi, useImportarTemplateBiblioteca, type ProdutoTemplateListItem } from "@/hooks/use-precificacao";
 import { BibliotecaDialog } from "@/components/precificacao/biblioteca-dialog";
 import { BIBLIOTECA_TEMPLATES, type BibliotecaTemplate } from "@/lib/biblioteca-catalogo";
+import { CurrencyInput } from "@/components/precificacao/currency-input";
+import { formatCentavos } from "@/lib/utils";
 
-const VAZIO: ProdutoTemplateInput = { nome: "", categoria: "", unidadeBase: "M2", descricao: "" };
+const VAZIO: ProdutoTemplateInput = {
+  nome: "",
+  categoria: "",
+  unidadeBase: "M2",
+  descricao: "",
+  precoVendaManualCentavos: undefined,
+};
 
 export function TemplatesClient({ initialData }: { initialData: ProdutoTemplateListItem[] }) {
   const { data: templates = initialData } = templatesApi.useList();
   const importarDaBiblioteca = useImportarTemplateBiblioteca();
+  const toggleAtivo = templatesApi.useToggleAtivo();
   const [bibliotecaAberta, setBibliotecaAberta] = useState(false);
 
   const nomesExistentes = useMemo(() => new Set(templates.map((t) => t.nome.toLowerCase())), [templates]);
+
+  async function alternarAtivo(id: string, ativo: boolean) {
+    try {
+      await toggleAtivo.mutateAsync({ id, ativo: !ativo });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro inesperado");
+    }
+  }
 
   return (
     <div className="grid gap-4">
@@ -75,6 +92,7 @@ export function TemplatesClient({ initialData }: { initialData: ProdutoTemplateL
             <TableHead>Nome</TableHead>
             <TableHead>Categoria</TableHead>
             <TableHead>Unidade base</TableHead>
+            <TableHead>Preço sugerido</TableHead>
             <TableHead>Status</TableHead>
             <TableHead className="text-right">Ações</TableHead>
           </TableRow>
@@ -86,16 +104,37 @@ export function TemplatesClient({ initialData }: { initialData: ProdutoTemplateL
               <TableCell>{template.categoria ?? "—"}</TableCell>
               <TableCell>{template.unidadeBase}</TableCell>
               <TableCell>
+                {template.precoVendaManualCentavos != null
+                  ? formatCentavos(template.precoVendaManualCentavos)
+                  : "—"}
+              </TableCell>
+              <TableCell>
                 <Badge variant={template.ativo ? "default" : "outline"}>
                   {template.ativo ? "Ativo" : "Inativo"}
                 </Badge>
               </TableCell>
-              <TableCell className="text-right">
+              <TableCell className="flex justify-end gap-2">
+                <TemplateFormDialog
+                  template={template}
+                  trigger={
+                    <Button variant="outline" size="sm">
+                      <Pencil className="size-3.5" />
+                    </Button>
+                  }
+                />
                 <Button variant="outline" size="sm" asChild>
                   <Link href={`/precificacao/templates/${template.id}`}>
                     <Settings2 className="size-3.5" />
                     Composição
                   </Link>
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={toggleAtivo.isPending}
+                  onClick={() => alternarAtivo(template.id, template.ativo)}
+                >
+                  {template.ativo ? "Desativar" : "Reativar"}
                 </Button>
               </TableCell>
             </TableRow>
@@ -106,24 +145,45 @@ export function TemplatesClient({ initialData }: { initialData: ProdutoTemplateL
   );
 }
 
-function TemplateFormDialog({ trigger }: { trigger: React.ReactNode }) {
+function TemplateFormDialog({
+  trigger,
+  template,
+}: {
+  trigger: React.ReactNode;
+  template?: ProdutoTemplateListItem;
+}) {
   const [open, setOpen] = useState(false);
   const criar = templatesApi.useCreate();
+  const atualizar = templatesApi.useUpdate(template?.id ?? "");
+  const salvando = criar.isPending || atualizar.isPending;
+
+  const valoresTemplate = (t: ProdutoTemplateListItem): ProdutoTemplateInput => ({
+    nome: t.nome,
+    categoria: t.categoria ?? "",
+    unidadeBase: t.unidadeBase as ProdutoTemplateInput["unidadeBase"],
+    descricao: t.descricao ?? "",
+    precoVendaManualCentavos: t.precoVendaManualCentavos ?? undefined,
+  });
 
   const form = useForm<ProdutoTemplateInput>({
     resolver: zodResolver(produtoTemplateSchema),
-    defaultValues: VAZIO,
+    defaultValues: template ? valoresTemplate(template) : VAZIO,
   });
 
   useEffect(() => {
-    if (open) form.reset(VAZIO);
+    if (open) form.reset(template ? valoresTemplate(template) : VAZIO);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   async function onSubmit(values: ProdutoTemplateInput) {
     try {
-      await criar.mutateAsync(values);
-      toast.success("Template criado — adicione a composição de materiais e serviços");
+      if (template) {
+        await atualizar.mutateAsync(values);
+        toast.success("Template atualizado");
+      } else {
+        await criar.mutateAsync(values);
+        toast.success("Template criado — adicione a composição de materiais e serviços");
+      }
       setOpen(false);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Erro inesperado");
@@ -135,7 +195,7 @@ function TemplateFormDialog({ trigger }: { trigger: React.ReactNode }) {
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Novo template de produto</DialogTitle>
+          <DialogTitle>{template ? "Editar template" : "Novo template de produto"}</DialogTitle>
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-4">
@@ -202,9 +262,26 @@ function TemplateFormDialog({ trigger }: { trigger: React.ReactNode }) {
                 </FormItem>
               )}
             />
+            <FormField
+              control={form.control}
+              name="precoVendaManualCentavos"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Preço de venda sugerido (opcional)</FormLabel>
+                  <FormControl>
+                    <CurrencyInput value={field.value} onChange={field.onChange} />
+                  </FormControl>
+                  <p className="text-muted-foreground text-xs">
+                    Só para referência — o orçamento continua calculando o preço a partir da margem/imposto/comissão
+                    configurados. Ajuste com margem automática na tela de composição.
+                  </p>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
             <DialogFooter>
-              <Button type="submit" disabled={criar.isPending}>
-                {criar.isPending ? "Salvando..." : "Criar"}
+              <Button type="submit" disabled={salvando}>
+                {salvando ? "Salvando..." : template ? "Salvar" : "Criar"}
               </Button>
             </DialogFooter>
           </form>

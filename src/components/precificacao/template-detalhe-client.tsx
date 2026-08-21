@@ -33,13 +33,16 @@ import {
   useRemoveComposicaoInsumo,
   useAddComposicaoServico,
   useRemoveComposicaoServico,
+  templatesApi,
   type ProdutoTemplateDetalhe,
   type Insumo,
   type Servico,
   type ConfiguracaoPrecificacao,
 } from "@/hooks/use-precificacao";
+import type { ProdutoTemplateInput } from "@/lib/validators/precificacao.schema";
 import { calcularItem } from "@/lib/pricing/engine";
-import { formatCentavos } from "@/lib/utils";
+import { CurrencyInput } from "@/components/precificacao/currency-input";
+import { formatCentavos, formatPercentual, cn } from "@/lib/utils";
 
 const UNIDADE_BASE_LABEL: Record<string, string> = { M2: "m²", UNIDADE: "unidade(s)", ML: "metro(s) linear(es)" };
 
@@ -392,6 +395,10 @@ function SimuladorCard({
   config: ConfiguracaoPrecificacao;
 }) {
   const [quantidade, setQuantidade] = useState(1);
+  const [precoManualCentavos, setPrecoManualCentavos] = useState<number | undefined>(
+    template.precoVendaManualCentavos ?? undefined,
+  );
+  const atualizarTemplate = templatesApi.useUpdate(template.id);
 
   const resultado = useMemo(() => {
     if (template.composicaoInsumos.length === 0 && template.composicaoServicos.length === 0) return null;
@@ -423,6 +430,42 @@ function SimuladorCard({
       },
     });
   }, [template, quantidade, config]);
+
+  // Custo por unidade base no ponto simulado — base de comparação para o preço manual,
+  // já que o preço sugerido do produto é sempre "por unidade base", independente da
+  // quantidade usada para simular.
+  const custoUnitarioCentavos = resultado && quantidade > 0 ? Math.round(resultado.custoTotalCentavos / quantidade) : 0;
+
+  const margemManual = useMemo(() => {
+    if (!precoManualCentavos || precoManualCentavos <= 0) return null;
+    const lucroBrutoCentavos = precoManualCentavos - custoUnitarioCentavos;
+    const impostoCentavos = Math.round(precoManualCentavos * config.impostoPercentualPadrao);
+    const comissaoCentavos = Math.round(precoManualCentavos * config.comissaoVendedorPadrao);
+    const lucroLiquidoCentavos = lucroBrutoCentavos - impostoCentavos - comissaoCentavos;
+    return {
+      lucroBrutoCentavos,
+      margemBrutaPercentual: lucroBrutoCentavos / precoManualCentavos,
+      impostoCentavos,
+      comissaoCentavos,
+      lucroLiquidoCentavos,
+      margemLiquidaPercentual: lucroLiquidoCentavos / precoManualCentavos,
+    };
+  }, [precoManualCentavos, custoUnitarioCentavos, config]);
+
+  async function salvarPrecoSugerido() {
+    try {
+      await atualizarTemplate.mutateAsync({
+        nome: template.nome,
+        categoria: template.categoria ?? "",
+        unidadeBase: template.unidadeBase as ProdutoTemplateInput["unidadeBase"],
+        descricao: template.descricao ?? "",
+        precoVendaManualCentavos: precoManualCentavos,
+      });
+      toast.success("Preço sugerido salvo no produto");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro inesperado");
+    }
+  }
 
   return (
     <Card>
@@ -475,6 +518,94 @@ function SimuladorCard({
           <p className="text-muted-foreground text-sm">
             Adicione materiais e/ou serviços à composição para simular o preço.
           </p>
+        )}
+
+        {resultado && (
+          <div className="grid gap-3 border-t pt-4">
+            <div>
+              <h3 className="text-sm font-medium">Preço de venda manual</h3>
+              <p className="text-muted-foreground text-xs">
+                Informe o preço que pretende cobrar por {UNIDADE_BASE_LABEL[template.unidadeBase] ?? template.unidadeBase} — a margem é calculada automaticamente a partir do custo simulado acima (use quantidade 1 para comparar por unidade base).
+              </p>
+            </div>
+            <div className="max-w-xs">
+              <CurrencyInput
+                value={precoManualCentavos}
+                onChange={setPrecoManualCentavos}
+                placeholder="0,00"
+              />
+            </div>
+
+            {margemManual && (
+              <div className="grid grid-cols-2 gap-x-8 gap-y-2 text-sm sm:grid-cols-4">
+                <div>
+                  <div className="text-muted-foreground">Custo (por unidade)</div>
+                  <div className="font-medium">{formatCentavos(custoUnitarioCentavos)}</div>
+                </div>
+                <div>
+                  <div className="text-muted-foreground">Lucro bruto</div>
+                  <div className={cn("font-medium", margemManual.lucroBrutoCentavos < 0 && "text-destructive")}>
+                    {formatCentavos(margemManual.lucroBrutoCentavos)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-muted-foreground">Margem bruta</div>
+                  <div
+                    className={cn(
+                      "font-medium",
+                      margemManual.margemBrutaPercentual < 0 && "text-destructive",
+                    )}
+                  >
+                    {formatPercentual(margemManual.margemBrutaPercentual)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-muted-foreground">
+                    Imposto + comissão (est.)
+                  </div>
+                  <div className="font-medium">
+                    {formatCentavos(margemManual.impostoCentavos + margemManual.comissaoCentavos)}
+                  </div>
+                </div>
+                <div className="col-span-2 sm:col-span-2">
+                  <div className="text-muted-foreground">Lucro líquido estimado</div>
+                  <div
+                    className={cn(
+                      "text-lg font-semibold",
+                      margemManual.lucroLiquidoCentavos < 0 && "text-destructive",
+                    )}
+                  >
+                    {formatCentavos(margemManual.lucroLiquidoCentavos)}
+                  </div>
+                </div>
+                <div className="col-span-2 sm:col-span-2">
+                  <div className="text-muted-foreground">Margem líquida estimada</div>
+                  <div
+                    className={cn(
+                      "text-lg font-semibold",
+                      margemManual.margemLiquidaPercentual < 0
+                        ? "text-destructive"
+                        : "text-emerald-600 dark:text-emerald-400",
+                    )}
+                  >
+                    {formatPercentual(margemManual.margemLiquidaPercentual)}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={atualizarTemplate.isPending}
+                onClick={salvarPrecoSugerido}
+              >
+                {atualizarTemplate.isPending ? "Salvando..." : "Salvar como preço sugerido do produto"}
+              </Button>
+            </div>
+          </div>
         )}
       </CardContent>
     </Card>

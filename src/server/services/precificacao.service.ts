@@ -211,6 +211,7 @@ export function createProdutoTemplate(empresaId: string, data: ProdutoTemplateIn
       categoria: data.categoria || null,
       unidadeBase: data.unidadeBase,
       descricao: data.descricao || null,
+      precoVendaManualCentavos: data.precoVendaManualCentavos ?? null,
     },
   });
 }
@@ -223,6 +224,7 @@ export function updateProdutoTemplate(empresaId: string, id: string, data: Produ
       categoria: data.categoria || null,
       unidadeBase: data.unidadeBase,
       descricao: data.descricao || null,
+      precoVendaManualCentavos: data.precoVendaManualCentavos ?? null,
     },
   });
 }

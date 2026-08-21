@@ -345,6 +345,8 @@ model ProdutoTemplate {
   categoria   String?
   unidadeBase String // "M2" | "UNIDADE" | "ML"
   descricao   String?
+  /// Preço de venda de referência por unidade base — informativo, não é usado no cálculo do orçamento (que continua vindo da margem/imposto/comissão configurados).
+  precoVendaManualCentavos Int?
   ativo       Boolean  @default(true)
   criadoEm    DateTime @default(now())
 
