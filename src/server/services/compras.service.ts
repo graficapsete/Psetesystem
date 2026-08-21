@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import type { CompraInput, AjusteEstoqueInput } from "@/lib/validators/compras.schema";
+import type { CompraInput, AjusteEstoqueInput, ConsumoProducaoInput } from "@/lib/validators/compras.schema";
 
 export function listCompras(empresaId: string) {
   return prisma.compra.findMany({
@@ -121,5 +121,50 @@ export function listMovimentacoesEstoque(empresaId: string, insumoId: string) {
     where: { empresaId, insumoId },
     orderBy: { criadoEm: "desc" },
     take: 50,
+  });
+}
+
+/**
+ * Registra o consumo real de material de uma Ordem de Produção — baixa o
+ * estoque do insumo e grava a movimentação com motivo CONSUMO_PRODUCAO,
+ * referenciando a OP pelo referenciaId genérico (sem relação direta no
+ * schema). É o dado que fecha a margem realizada de verdade, em vez de só
+ * repetir a margem cotada.
+ */
+export async function registrarConsumoProducao(
+  empresaId: string,
+  ordemProducaoId: string,
+  data: ConsumoProducaoInput,
+) {
+  return prisma.$transaction(async (tx) => {
+    const ordem = await tx.ordemProducao.findFirst({ where: { id: ordemProducaoId, empresaId } });
+    if (!ordem) throw new Error("Ordem de produção não encontrada");
+
+    const insumo = await tx.insumo.findFirst({ where: { id: data.insumoId, empresaId } });
+    if (!insumo) throw new Error("Material não encontrado");
+
+    await tx.estoqueMovimentacao.create({
+      data: {
+        empresaId,
+        insumoId: data.insumoId,
+        tipo: "SAIDA",
+        quantidade: data.quantidade,
+        motivo: "CONSUMO_PRODUCAO",
+        referenciaId: ordemProducaoId,
+      },
+    });
+
+    return tx.insumo.update({
+      where: { id: data.insumoId },
+      data: { estoqueAtual: (insumo.estoqueAtual ?? 0) - data.quantidade },
+    });
+  });
+}
+
+export function getConsumoProducao(empresaId: string, ordemProducaoId: string) {
+  return prisma.estoqueMovimentacao.findMany({
+    where: { empresaId, motivo: "CONSUMO_PRODUCAO", referenciaId: ordemProducaoId },
+    include: { insumo: { select: { nome: true, unidadeMedida: true, custoUnitarioCentavos: true } } },
+    orderBy: { criadoEm: "desc" },
   });
 }

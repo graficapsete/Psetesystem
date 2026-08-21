@@ -20,3 +20,9 @@ export const ajusteEstoqueSchema = z.object({
   observacoes: z.string().optional().or(z.literal("")),
 });
 export type AjusteEstoqueInput = z.infer<typeof ajusteEstoqueSchema>;
+
+export const consumoProducaoSchema = z.object({
+  insumoId: z.string().min(1, "Selecione um material"),
+  quantidade: z.coerce.number().min(0.001, "Quantidade deve ser maior que zero"),
+});
+export type ConsumoProducaoInput = z.infer<typeof consumoProducaoSchema>;

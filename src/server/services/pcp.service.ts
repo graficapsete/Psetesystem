@@ -180,6 +180,94 @@ export function getOrdemProducao(empresaId: string, id: string) {
   });
 }
 
+/**
+ * Compara o custo/margem planejados na cotação com o que foi de fato gasto —
+ * material realmente consumido (registrado manualmente pela produção) e mão
+ * de obra escalada pela razão entre horas reais apontadas e horas
+ * planejadas nas etapas. Retorna null quando ainda não há nenhum consumo
+ * registrado — nesse caso não existe "realizado" ainda, só o planejado.
+ * Máquina e consumíveis (tinta) mantêm o valor planejado, já que não há
+ * apontamento de horas de máquina nem de tinta consumida separadamente.
+ */
+export async function getMargemRealizadaOrdemProducao(empresaId: string, id: string) {
+  const [ordem, consumo] = await Promise.all([
+    prisma.ordemProducao.findFirst({
+      where: { id, empresaId },
+      select: {
+        orcamento: {
+          select: {
+            totalCentavos: true,
+            overheadPercentual: true,
+            itens: {
+              select: {
+                custoMateriaisCentavos: true,
+                custoMaoDeObraCentavos: true,
+                custoMaquinaCentavos: true,
+                custoConsumiveisCentavos: true,
+                custoTotalCentavos: true,
+              },
+            },
+          },
+        },
+        etapas: {
+          select: {
+            tempoPlanejadoMinutos: true,
+            apontamentos: { select: { inicio: true, fim: true } },
+          },
+        },
+      },
+    }),
+    prisma.estoqueMovimentacao.findMany({
+      where: { empresaId, motivo: "CONSUMO_PRODUCAO", referenciaId: id },
+      select: { quantidade: true, insumo: { select: { custoUnitarioCentavos: true } } },
+    }),
+  ]);
+  if (!ordem?.orcamento || consumo.length === 0) return null;
+
+  const custoMaoDeObraPlanejadoCentavos = ordem.orcamento.itens.reduce((s, i) => s + i.custoMaoDeObraCentavos, 0);
+  const custoMaquinaPlanejadoCentavos = ordem.orcamento.itens.reduce((s, i) => s + i.custoMaquinaCentavos, 0);
+  const custoConsumiveisPlanejadoCentavos = ordem.orcamento.itens.reduce(
+    (s, i) => s + i.custoConsumiveisCentavos,
+    0,
+  );
+  const custoTotalPlanejadoCentavos = ordem.orcamento.itens.reduce((s, i) => s + i.custoTotalCentavos, 0);
+
+  const custoMaterialRealCentavos = Math.round(
+    consumo.reduce((s, m) => s + m.quantidade * m.insumo.custoUnitarioCentavos, 0),
+  );
+
+  let minutosPlanejados = 0;
+  let minutosReais = 0;
+  for (const etapa of ordem.etapas) {
+    minutosPlanejados += etapa.tempoPlanejadoMinutos ?? 0;
+    for (const ap of etapa.apontamentos) {
+      if (ap.fim) minutosReais += (ap.fim.getTime() - ap.inicio.getTime()) / 60000;
+    }
+  }
+  const fatorHoras = minutosPlanejados > 0 && minutosReais > 0 ? minutosReais / minutosPlanejados : 1;
+  const custoMaoDeObraRealCentavos = Math.round(custoMaoDeObraPlanejadoCentavos * fatorHoras);
+
+  const custoDiretoRealCentavos =
+    custoMaterialRealCentavos +
+    custoMaoDeObraRealCentavos +
+    custoMaquinaPlanejadoCentavos +
+    custoConsumiveisPlanejadoCentavos;
+  const custoTotalRealCentavos = Math.round(custoDiretoRealCentavos * (1 + ordem.orcamento.overheadPercentual));
+
+  const totalCentavos = ordem.orcamento.totalCentavos;
+  const margemPlanejadaPercentual = totalCentavos > 0 ? 1 - custoTotalPlanejadoCentavos / totalCentavos : 0;
+  const margemRealPercentual = totalCentavos > 0 ? 1 - custoTotalRealCentavos / totalCentavos : 0;
+
+  return {
+    custoTotalPlanejadoCentavos,
+    custoTotalRealCentavos,
+    margemPlanejadaPercentual,
+    margemRealPercentual,
+    minutosPlanejados,
+    minutosReais: Math.round(minutosReais),
+  };
+}
+
 export function getOrdemProducaoParaPdf(empresaId: string, id: string) {
   return prisma.ordemProducao.findFirst({
     where: { id, empresaId },

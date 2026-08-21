@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { getSessionContext } from "@/lib/auth/session";
 import { getOrdemProducao, materiaisBobinaDoOrcamento } from "@/server/services/pcp.service";
 import { listFuncionariosParaAtribuicao } from "@/server/services/funcionarios.service";
+import { listInsumos } from "@/server/services/precificacao.service";
 import { OrdemProducaoDetalheClient } from "@/components/pcp/ordem-producao-detalhe-client";
 
 export default async function OrdemProducaoPage({ params }: { params: Promise<{ id: string }> }) {
@@ -10,9 +11,10 @@ export default async function OrdemProducaoPage({ params }: { params: Promise<{ 
   if (!session) redirect("/login");
   if (!["ADMIN", "PRODUCAO"].includes(session.papel)) redirect("/dashboard");
 
-  const [ordem, funcionarios] = await Promise.all([
+  const [ordem, funcionarios, insumos] = await Promise.all([
     getOrdemProducao(session.empresaId, id),
     listFuncionariosParaAtribuicao(session.empresaId),
+    listInsumos(session.empresaId),
   ]);
   if (!ordem) notFound();
 
@@ -65,6 +67,11 @@ export default async function OrdemProducaoPage({ params }: { params: Promise<{ 
         })),
       }}
       funcionarios={funcionarios}
+      insumos={insumos.map((i) => ({
+        id: i.id,
+        nome: i.nome,
+        unidadeMedida: i.unidadeMedida,
+      }))}
     />
   );
 }

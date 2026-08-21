@@ -24,7 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { formatCentavos, formatMinutos, formatBytes } from "@/lib/utils";
+import { formatCentavos, formatMinutos, formatBytes, formatPercentual } from "@/lib/utils";
 import {
   useOrdemProducao,
   useCriarEtapa,
@@ -40,6 +40,7 @@ import {
   type EtapaItem,
   type ArquivoArteItem,
 } from "@/hooks/use-ordem-producao";
+import { useConsumoProducao, useRegistrarConsumoProducao, useMargemRealizada } from "@/hooks/use-pcp";
 
 const PRIORIDADE_LABEL: Record<string, string> = {
   BAIXA: "Baixa",
@@ -81,9 +82,11 @@ function IconeArquivo({ mimeType }: { mimeType: string }) {
 export function OrdemProducaoDetalheClient({
   ordem: inicial,
   funcionarios,
+  insumos,
 }: {
   ordem: OrdemProducaoDetalhe;
   funcionarios: { id: string; nome: string }[];
+  insumos: { id: string; nome: string; unidadeMedida: string }[];
 }) {
   const { data: ordem = inicial } = useOrdemProducao(inicial.id, inicial);
   useTick(30000);
@@ -97,9 +100,14 @@ export function OrdemProducaoDetalheClient({
   const removerResponsavel = useRemoverResponsavel(ordem.id);
   const uploadArquivo = useUploadArquivoArte(ordem.id);
   const deletarArquivo = useDeletarArquivoArte(ordem.id);
+  const { data: consumo = [] } = useConsumoProducao(ordem.id);
+  const registrarConsumo = useRegistrarConsumoProducao(ordem.id);
+  const { data: margem } = useMargemRealizada(ordem.id);
 
   const [novaEtapaDescricao, setNovaEtapaDescricao] = useState("");
   const [novaEtapaTempo, setNovaEtapaTempo] = useState("");
+  const [consumoInsumoId, setConsumoInsumoId] = useState("");
+  const [consumoQuantidade, setConsumoQuantidade] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const idsResponsaveis = new Set(ordem.responsaveis.map((r) => r.funcionario.id));
@@ -139,6 +147,18 @@ export function OrdemProducaoDetalheClient({
       toast.success("Arquivo enviado");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Erro ao enviar arquivo");
+    }
+  }
+
+  async function adicionarConsumo() {
+    if (!consumoInsumoId || !consumoQuantidade || Number(consumoQuantidade) <= 0) return;
+    try {
+      await registrarConsumo.mutateAsync({ insumoId: consumoInsumoId, quantidade: Number(consumoQuantidade) });
+      setConsumoInsumoId("");
+      setConsumoQuantidade("");
+      toast.success("Consumo registrado");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro inesperado");
     }
   }
 
@@ -365,6 +385,102 @@ export function OrdemProducaoDetalheClient({
             <Button disabled={criarEtapa.isPending || !novaEtapaDescricao.trim()} onClick={adicionarEtapa}>
               <Plus className="size-4" />
               Adicionar
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Consumo real de materiais</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-3">
+          {margem && (
+            <div className="grid grid-cols-2 gap-3 rounded-md border p-3 sm:grid-cols-4">
+              <div>
+                <div className="text-muted-foreground text-xs">Custo planejado</div>
+                <div className="font-medium">{formatCentavos(margem.custoTotalPlanejadoCentavos)}</div>
+              </div>
+              <div>
+                <div className="text-muted-foreground text-xs">Custo real</div>
+                <div
+                  className={
+                    margem.custoTotalRealCentavos > margem.custoTotalPlanejadoCentavos
+                      ? "text-destructive font-medium"
+                      : "font-medium"
+                  }
+                >
+                  {formatCentavos(margem.custoTotalRealCentavos)}
+                </div>
+              </div>
+              <div>
+                <div className="text-muted-foreground text-xs">Margem planejada</div>
+                <div className="font-medium">{formatPercentual(margem.margemPlanejadaPercentual)}</div>
+              </div>
+              <div>
+                <div className="text-muted-foreground text-xs">Margem real</div>
+                <div
+                  className={
+                    margem.margemRealPercentual < margem.margemPlanejadaPercentual
+                      ? "text-destructive font-medium"
+                      : "text-primary font-medium"
+                  }
+                >
+                  {formatPercentual(margem.margemRealPercentual)}
+                </div>
+              </div>
+            </div>
+          )}
+          {!margem && (
+            <p className="text-muted-foreground text-sm">
+              Registre o consumo real de materiais abaixo para ver a margem realizada desta ordem.
+            </p>
+          )}
+
+          {consumo.length === 0 && (
+            <p className="text-muted-foreground text-sm">Nenhum consumo registrado ainda.</p>
+          )}
+          {consumo.map((c) => (
+            <div key={c.id} className="flex justify-between text-sm">
+              <span>{c.insumo.nome}</span>
+              <span className="text-muted-foreground">
+                {c.quantidade} {c.insumo.unidadeMedida} · {formatCentavos(c.quantidade * c.insumo.custoUnitarioCentavos)}
+              </span>
+            </div>
+          ))}
+
+          <div className="mt-1 flex flex-wrap items-end gap-2 border-t pt-3">
+            <div className="grid flex-1 gap-1">
+              <label className="text-xs font-medium">Material</label>
+              <Select value={consumoInsumoId} onValueChange={setConsumoInsumoId}>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Selecione o material" />
+                </SelectTrigger>
+                <SelectContent>
+                  {insumos.map((i) => (
+                    <SelectItem key={i.id} value={i.id}>
+                      {i.nome} ({i.unidadeMedida})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid w-32 gap-1">
+              <label className="text-xs font-medium">Quantidade</label>
+              <Input
+                type="number"
+                min="0"
+                step="0.001"
+                value={consumoQuantidade}
+                onChange={(e) => setConsumoQuantidade(e.target.value)}
+              />
+            </div>
+            <Button
+              disabled={registrarConsumo.isPending || !consumoInsumoId || !consumoQuantidade}
+              onClick={adicionarConsumo}
+            >
+              <Plus className="size-4" />
+              Registrar
             </Button>
           </div>
         </CardContent>

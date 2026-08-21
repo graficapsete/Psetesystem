@@ -90,6 +90,54 @@ export function useExcluirColuna() {
   });
 }
 
+export interface ConsumoProducaoItem {
+  id: string;
+  quantidade: number;
+  criadoEm: string;
+  insumo: { nome: string; unidadeMedida: string; custoUnitarioCentavos: number };
+}
+
+export function useConsumoProducao(ordemProducaoId: string) {
+  return useQuery({
+    queryKey: ["pcp-consumo", ordemProducaoId],
+    queryFn: () => fetchJson<ConsumoProducaoItem[]>(`/api/pcp/ordens/${ordemProducaoId}/consumo`),
+    enabled: !!ordemProducaoId,
+  });
+}
+
+export function useRegistrarConsumoProducao(ordemProducaoId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data: { insumoId: string; quantidade: number }) =>
+      fetchJson<ConsumoProducaoItem[]>(`/api/pcp/ordens/${ordemProducaoId}/consumo`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["pcp-consumo", ordemProducaoId] });
+      qc.invalidateQueries({ queryKey: ["pcp-margem-realizada", ordemProducaoId] });
+    },
+  });
+}
+
+export interface MargemRealizada {
+  custoTotalPlanejadoCentavos: number;
+  custoTotalRealCentavos: number;
+  margemPlanejadaPercentual: number;
+  margemRealPercentual: number;
+  minutosPlanejados: number;
+  minutosReais: number;
+}
+
+export function useMargemRealizada(ordemProducaoId: string) {
+  return useQuery({
+    queryKey: ["pcp-margem-realizada", ordemProducaoId],
+    queryFn: () => fetchJson<MargemRealizada | null>(`/api/pcp/ordens/${ordemProducaoId}/margem-realizada`),
+    enabled: !!ordemProducaoId,
+  });
+}
+
 export function useMoverOrdemProducao() {
   const qc = useQueryClient();
   return useMutation({
