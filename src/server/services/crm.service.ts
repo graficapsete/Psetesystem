@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import type { LeadInput, AtividadeInput } from "@/lib/validators/crm.schema";
+import type { LeadInput, LeadUpdateInput, AtividadeInput, OportunidadeUpdateInput } from "@/lib/validators/crm.schema";
 
 export function listLeads(empresaId: string) {
   return prisma.lead.findMany({
@@ -7,6 +7,34 @@ export function listLeads(empresaId: string) {
     include: { oportunidades: { select: { id: true } } },
     orderBy: { criadoEm: "desc" },
   });
+}
+
+export async function updateLead(empresaId: string, id: string, data: LeadUpdateInput) {
+  const lead = await prisma.lead.findFirst({ where: { id, empresaId } });
+  if (!lead) throw new Error("Lead não encontrado");
+
+  return prisma.lead.update({
+    where: { id },
+    data: {
+      nome: data.nome,
+      telefone: data.telefone || null,
+      email: data.email || null,
+      origem: data.origem,
+    },
+  });
+}
+
+export async function deleteLead(empresaId: string, id: string) {
+  const lead = await prisma.lead.findFirst({
+    where: { id, empresaId },
+    include: { _count: { select: { oportunidades: true } } },
+  });
+  if (!lead) throw new Error("Lead não encontrado");
+  if (lead._count.oportunidades > 0) {
+    throw new Error("Este lead tem oportunidades no pipeline — remova-as antes de excluir o lead");
+  }
+
+  return prisma.lead.delete({ where: { id } });
 }
 
 export async function createLead(empresaId: string, data: LeadInput) {
@@ -112,6 +140,30 @@ export function getOportunidade(empresaId: string, id: string) {
   });
 }
 
+export async function updateOportunidade(empresaId: string, id: string, data: OportunidadeUpdateInput) {
+  const oportunidade = await prisma.oportunidade.findFirst({ where: { id, empresaId } });
+  if (!oportunidade) throw new Error("Oportunidade não encontrada");
+
+  return prisma.oportunidade.update({
+    where: { id },
+    data: {
+      titulo: data.titulo,
+      valorEstimadoCentavos: data.valorEstimadoCentavos ?? null,
+      vendedorId: data.vendedorId || null,
+    },
+  });
+}
+
+export async function marcarOportunidadePerdida(empresaId: string, id: string, motivoPerda: string) {
+  const oportunidade = await prisma.oportunidade.findFirst({ where: { id, empresaId } });
+  if (!oportunidade) throw new Error("Oportunidade não encontrada");
+
+  return prisma.oportunidade.update({
+    where: { id },
+    data: { perdido: true, motivoPerda, fechadoEm: oportunidade.fechadoEm ?? new Date() },
+  });
+}
+
 export async function addAtividade(empresaId: string, oportunidadeId: string, data: AtividadeInput) {
   const oportunidade = await prisma.oportunidade.findFirst({ where: { id: oportunidadeId, empresaId } });
   if (!oportunidade) throw new Error("Oportunidade não encontrada");
@@ -133,4 +185,13 @@ export async function toggleAtividadeConcluida(empresaId: string, atividadeId: s
   if (!atividade) throw new Error("Atividade não encontrada");
 
   return prisma.atividade.update({ where: { id: atividadeId }, data: { concluida } });
+}
+
+export async function deleteAtividade(empresaId: string, atividadeId: string) {
+  const atividade = await prisma.atividade.findFirst({
+    where: { id: atividadeId, oportunidade: { empresaId } },
+  });
+  if (!atividade) throw new Error("Atividade não encontrada");
+
+  return prisma.atividade.delete({ where: { id: atividadeId } });
 }

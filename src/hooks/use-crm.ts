@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { LeadInput, AtividadeInput } from "@/lib/validators/crm.schema";
+import type { LeadInput, LeadUpdateInput, AtividadeInput, OportunidadeUpdateInput } from "@/lib/validators/crm.schema";
 
 export interface Lead {
   id: string;
@@ -65,6 +65,27 @@ export function useCreateLead() {
   });
 }
 
+export function useUpdateLead() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...data }: { id: string } & LeadUpdateInput) =>
+      fetchJson<Lead>(`/api/crm/leads/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["leads"] }),
+  });
+}
+
+export function useDeleteLead() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => fetchJson(`/api/crm/leads/${id}`, { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["leads"] }),
+  });
+}
+
 export function usePipelineCRM(initialData?: PipelineCRM) {
   return useQuery({
     queryKey: ["crm-pipeline"],
@@ -110,8 +131,11 @@ export interface AtividadeItem {
 }
 
 export interface OportunidadeDetalhe extends OportunidadeItem {
-  lead: { nome: string; telefone: string | null; email: string | null; origem: string };
+  lead: { id: string; nome: string; telefone: string | null; email: string | null; origem: string };
+  vendedor: { id: string; nome: string } | null;
   atividades: AtividadeItem[];
+  perdido: boolean;
+  motivoPerda: string | null;
 }
 
 export function useOportunidade(id: string | null) {
@@ -119,6 +143,37 @@ export function useOportunidade(id: string | null) {
     queryKey: ["oportunidade", id],
     queryFn: () => fetchJson<OportunidadeDetalhe>(`/api/crm/oportunidades/${id}`),
     enabled: !!id,
+  });
+}
+
+function invalidarOportunidade(qc: ReturnType<typeof useQueryClient>, oportunidadeId: string) {
+  qc.invalidateQueries({ queryKey: ["oportunidade", oportunidadeId] });
+  qc.invalidateQueries({ queryKey: ["crm-pipeline"] });
+}
+
+export function useUpdateOportunidade(oportunidadeId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data: OportunidadeUpdateInput) =>
+      fetchJson(`/api/crm/oportunidades/${oportunidadeId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      }),
+    onSuccess: () => invalidarOportunidade(qc, oportunidadeId),
+  });
+}
+
+export function useMarcarOportunidadePerdida(oportunidadeId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (motivoPerda: string) =>
+      fetchJson(`/api/crm/oportunidades/${oportunidadeId}/perder`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ motivoPerda }),
+      }),
+    onSuccess: () => invalidarOportunidade(qc, oportunidadeId),
   });
 }
 
@@ -131,6 +186,27 @@ export function useAddAtividade(oportunidadeId: string) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
       }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["oportunidade", oportunidadeId] }),
+  });
+}
+
+export function useToggleAtividadeConcluida(oportunidadeId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, concluida }: { id: string; concluida: boolean }) =>
+      fetchJson(`/api/crm/atividades/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ concluida }),
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["oportunidade", oportunidadeId] }),
+  });
+}
+
+export function useDeleteAtividade(oportunidadeId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => fetchJson(`/api/crm/atividades/${id}`, { method: "DELETE" }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["oportunidade", oportunidadeId] }),
   });
 }
