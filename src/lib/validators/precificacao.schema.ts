@@ -17,6 +17,7 @@ export const maquinaSchema = z.object({
   vidaUtilMeses: z.coerce.number().int().min(1).optional(),
   custoManutencaoMensalCentavos: z.coerce.number().int().min(0),
   horasProdutivasMes: z.coerce.number().min(1),
+  custoTintaPorM2Centavos: z.coerce.number().int().min(0).optional(),
 });
 export type MaquinaInput = z.infer<typeof maquinaSchema>;
 

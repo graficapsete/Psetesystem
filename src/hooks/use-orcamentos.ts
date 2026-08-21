@@ -38,6 +38,7 @@ export interface OrcamentoItemDetalhe {
   custoMateriaisCentavos: number;
   custoMaoDeObraCentavos: number;
   custoMaquinaCentavos: number;
+  custoConsumiveisCentavos: number;
   custoTotalCentavos: number;
   precoUnitarioCentavos: number;
   precoTotalCentavos: number;

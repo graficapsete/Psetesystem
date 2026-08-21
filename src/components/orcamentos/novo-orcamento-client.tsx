@@ -180,6 +180,10 @@ export function NovoOrcamentoClient({
         })),
         quantidadeUnidadeBase,
         config,
+        dimensoes:
+          item.largura && item.altura
+            ? { larguraMetros: item.largura, alturaMetros: item.altura, quantidadePecas: item.quantidade }
+            : undefined,
       });
     });
   }, [valoresItens, templates, config]);
@@ -216,6 +220,7 @@ export function NovoOrcamentoClient({
 
   const categorizacao = categorizarCustos({
     custoMateriaisCentavos: resultadosItens.reduce((s, r) => s + (r?.custoMateriaisCentavos ?? 0), 0),
+    custoConsumiveisCentavos: resultadosItens.reduce((s, r) => s + (r?.custoConsumiveisCentavos ?? 0), 0),
     custoMaoDeObraCentavos: resultadosItens.reduce((s, r) => s + (r?.custoMaoDeObraCentavos ?? 0), 0),
     custoMaquinaCentavos: resultadosItens.reduce((s, r) => s + (r?.custoMaquinaCentavos ?? 0), 0),
     overheadCentavos: resultadosItens.reduce((s, r) => s + (r?.overheadCentavos ?? 0), 0),
@@ -1141,10 +1146,14 @@ export function NovoOrcamentoClient({
 
                     {resultado && (
                       <div className="bg-muted/40 grid gap-2 rounded-md px-3 py-2 text-sm">
-                        <div className="grid grid-cols-4 gap-2 text-xs">
+                        <div className="grid grid-cols-5 gap-2 text-xs">
                           <div>
                             <div className="text-muted-foreground">Materiais</div>
                             <div className="font-medium">{formatCentavos(resultado.custoMateriaisCentavos)}</div>
+                          </div>
+                          <div>
+                            <div className="text-muted-foreground">Consumíveis</div>
+                            <div className="font-medium">{formatCentavos(resultado.custoConsumiveisCentavos)}</div>
                           </div>
                           <div>
                             <div className="text-muted-foreground">Mão de obra</div>

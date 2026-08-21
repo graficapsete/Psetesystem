@@ -32,6 +32,7 @@ const VAZIO: MaquinaInput = {
   vidaUtilMeses: undefined,
   custoManutencaoMensalCentavos: 0,
   horasProdutivasMes: 160,
+  custoTintaPorM2Centavos: undefined,
 };
 
 export function MaquinasClient({ initialData }: { initialData: Maquina[] }) {
@@ -148,6 +149,7 @@ function MaquinaFormDialog({ trigger, maquina }: { trigger: React.ReactNode; maq
           vidaUtilMeses: maquina.vidaUtilMeses ?? undefined,
           custoManutencaoMensalCentavos: maquina.custoManutencaoMensalCentavos,
           horasProdutivasMes: maquina.horasProdutivasMes,
+          custoTintaPorM2Centavos: maquina.custoTintaPorM2Centavos ?? undefined,
         }
       : VAZIO,
   });
@@ -162,6 +164,7 @@ function MaquinaFormDialog({ trigger, maquina }: { trigger: React.ReactNode; maq
               vidaUtilMeses: maquina.vidaUtilMeses ?? undefined,
               custoManutencaoMensalCentavos: maquina.custoManutencaoMensalCentavos,
               horasProdutivasMes: maquina.horasProdutivasMes,
+              custoTintaPorM2Centavos: maquina.custoTintaPorM2Centavos ?? undefined,
             }
           : VAZIO,
       );
@@ -268,6 +271,22 @@ function MaquinaFormDialog({ trigger, maquina }: { trigger: React.ReactNode; maq
                 )}
               />
             </div>
+            <FormField
+              control={form.control}
+              name="custoTintaPorM2Centavos"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Custo de tinta/consumíveis por m² (R$)</FormLabel>
+                  <FormControl>
+                    <CurrencyInput value={field.value} onChange={field.onChange} />
+                  </FormControl>
+                  <p className="text-muted-foreground text-xs">
+                    Só para máquinas de impressão — deixe em branco para plotters de corte, calandras etc.
+                  </p>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
             <DialogFooter>
               <Button type="submit" disabled={salvando}>
                 {salvando ? "Salvando..." : "Salvar"}

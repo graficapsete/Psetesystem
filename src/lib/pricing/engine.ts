@@ -48,18 +48,33 @@ export function calcularCustoHoraMaquina(input: MaquinaCustoHoraInput): number {
  * detalhamento de custo e o preço de venda final.
  */
 export function calcularItem(input: CalcularItemInput): ResultadoCalculoItem {
-  const { composicaoInsumos, composicaoServicos, quantidadeUnidadeBase, config } = input;
+  const { composicaoInsumos, composicaoServicos, quantidadeUnidadeBase, config, dimensoes } = input;
 
   let custoMateriaisCentavos = 0;
   for (const ci of composicaoInsumos) {
-    const quantidade = quantidadeUnidadeBase * ci.quantidadePorUnidadeBase;
+    const quantidadeBruta = quantidadeUnidadeBase * ci.quantidadePorUnidadeBase;
+    // Perda por encaixe na largura da bobina: quando o insumo é vendido em
+    // rolo (larguraBobinaMetros) e conhecemos a largura real da peça, a área
+    // efetivamente consumida do rolo é largura-do-rolo × altura, ratada pelo
+    // número de peças que cabem lado a lado — não a área nominal da peça.
+    // Isso captura a sobra de tecido/lona que o % de perda fixo não vê.
+    // Sem essas dimensões, o cálculo cai no comportamento anterior (só %perda).
+    let quantidade = quantidadeBruta;
+    if (dimensoes && ci.insumo.larguraBobinaMetros && dimensoes.larguraMetros > 0) {
+      const pecasPorLargura = Math.max(1, Math.floor(ci.insumo.larguraBobinaMetros / dimensoes.larguraMetros));
+      const areaBrutaPorPeca = (ci.insumo.larguraBobinaMetros * dimensoes.alturaMetros) / pecasPorLargura;
+      quantidade = areaBrutaPorPeca * dimensoes.quantidadePecas * ci.quantidadePorUnidadeBase;
+    }
     const comPerda = quantidade * (1 + ci.insumo.percentualPerda);
     custoMateriaisCentavos += comPerda * ci.insumo.custoUnitarioCentavos;
   }
   custoMateriaisCentavos = Math.round(custoMateriaisCentavos);
 
+  const areaM2Total = dimensoes ? dimensoes.larguraMetros * dimensoes.alturaMetros * dimensoes.quantidadePecas : 0;
+
   let custoMaoDeObraCentavos = 0;
   let custoMaquinaCentavos = 0;
+  let custoConsumiveisCentavos = 0;
   for (const cs of composicaoServicos) {
     const tempoTotalMinutos =
       cs.servico.unidadeReferencia === "FIXO"
@@ -69,12 +84,17 @@ export function calcularItem(input: CalcularItemInput): ResultadoCalculoItem {
     custoMaoDeObraCentavos += horas * cs.servico.custoMaoDeObraHoraCentavos;
     if (cs.servico.maquina) {
       custoMaquinaCentavos += horas * cs.servico.maquina.custoHoraCalculadoCentavos;
+      if (cs.servico.maquina.custoTintaPorM2Centavos && areaM2Total > 0) {
+        custoConsumiveisCentavos += areaM2Total * cs.servico.maquina.custoTintaPorM2Centavos;
+      }
     }
   }
   custoMaoDeObraCentavos = Math.round(custoMaoDeObraCentavos);
   custoMaquinaCentavos = Math.round(custoMaquinaCentavos);
+  custoConsumiveisCentavos = Math.round(custoConsumiveisCentavos);
 
-  const custoDiretoCentavos = custoMateriaisCentavos + custoMaoDeObraCentavos + custoMaquinaCentavos;
+  const custoDiretoCentavos =
+    custoMateriaisCentavos + custoMaoDeObraCentavos + custoMaquinaCentavos + custoConsumiveisCentavos;
   const custoTotalCentavos = Math.round(custoDiretoCentavos * (1 + config.overheadPercentual));
   const overheadCentavos = custoTotalCentavos - custoDiretoCentavos;
 
@@ -91,6 +111,7 @@ export function calcularItem(input: CalcularItemInput): ResultadoCalculoItem {
     custoMateriaisCentavos,
     custoMaoDeObraCentavos,
     custoMaquinaCentavos,
+    custoConsumiveisCentavos,
     custoDiretoCentavos,
     overheadCentavos,
     custoTotalCentavos,
@@ -129,6 +150,7 @@ export function calcularItemVendaDireta(
     custoMateriaisCentavos: custoTotalCentavos,
     custoMaoDeObraCentavos: 0,
     custoMaquinaCentavos: 0,
+    custoConsumiveisCentavos: 0,
     custoDiretoCentavos: custoTotalCentavos,
     overheadCentavos: 0,
     custoTotalCentavos,
@@ -151,12 +173,17 @@ export function decomporItemPersistido(
     custoMateriaisCentavos: number;
     custoMaoDeObraCentavos: number;
     custoMaquinaCentavos: number;
+    custoConsumiveisCentavos?: number;
     custoTotalCentavos: number;
     precoTotalCentavos: number;
   },
   taxas: { margemLucro: number; impostoPercentual: number },
 ): { overheadCentavos: number; lucroCentavos: number; impostoCentavos: number; comissaoCentavos: number } {
-  const custoDiretoCentavos = item.custoMateriaisCentavos + item.custoMaoDeObraCentavos + item.custoMaquinaCentavos;
+  const custoDiretoCentavos =
+    item.custoMateriaisCentavos +
+    item.custoMaoDeObraCentavos +
+    item.custoMaquinaCentavos +
+    (item.custoConsumiveisCentavos ?? 0);
   const overheadCentavos = item.custoTotalCentavos - custoDiretoCentavos;
   const lucroCentavos = Math.round(item.precoTotalCentavos * taxas.margemLucro);
   const impostoCentavos = Math.round(item.precoTotalCentavos * taxas.impostoPercentual);
@@ -174,7 +201,7 @@ export function decomporItemPersistido(
  * como terceirizados, já que são custos externos ao trabalho em si.
  */
 export function categorizarCustos(input: CategorizacaoCustosInput): CategorizacaoCustos {
-  const materiaPrimaCentavos = input.custoMateriaisCentavos;
+  const materiaPrimaCentavos = input.custoMateriaisCentavos + (input.custoConsumiveisCentavos ?? 0);
   const maoDeObraCentavos = input.custoMaoDeObraCentavos + input.custoMaquinaCentavos + input.horaHomemCentavos;
   const custoFixoCentavos = input.overheadCentavos;
   const tributosCentavos = input.impostoCentavos;

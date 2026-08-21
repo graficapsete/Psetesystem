@@ -129,6 +129,7 @@ export async function createOrcamento(empresaId: string, data: OrcamentoInput) {
           custoMateriaisCentavos: resultado.custoMateriaisCentavos,
           custoMaoDeObraCentavos: resultado.custoMaoDeObraCentavos,
           custoMaquinaCentavos: resultado.custoMaquinaCentavos,
+          custoConsumiveisCentavos: resultado.custoConsumiveisCentavos,
           custoTotalCentavos: resultado.custoTotalCentavos,
           precoUnitarioCentavos: item.precoManualCentavos!,
           precoTotalCentavos: resultado.precoTotalCentavos,
@@ -156,6 +157,7 @@ export async function createOrcamento(empresaId: string, data: OrcamentoInput) {
           insumo: {
             custoUnitarioCentavos: ci.insumo.custoUnitarioCentavos,
             percentualPerda: ci.insumo.percentualPerda,
+            larguraBobinaMetros: ci.insumo.larguraBobinaMetros,
           },
         })),
         composicaoServicos: template.composicaoServicos.map((cs) => ({
@@ -164,12 +166,19 @@ export async function createOrcamento(empresaId: string, data: OrcamentoInput) {
             custoMaoDeObraHoraCentavos: cs.servico.custoMaoDeObraHoraCentavos,
             unidadeReferencia: cs.servico.unidadeReferencia as UnidadeReferenciaServico,
             maquina: cs.servico.maquina
-              ? { custoHoraCalculadoCentavos: cs.servico.maquina.custoHoraCalculadoCentavos }
+              ? {
+                  custoHoraCalculadoCentavos: cs.servico.maquina.custoHoraCalculadoCentavos,
+                  custoTintaPorM2Centavos: cs.servico.maquina.custoTintaPorM2Centavos,
+                }
               : null,
           },
         })),
         quantidadeUnidadeBase,
         config,
+        dimensoes:
+          item.largura && item.altura
+            ? { larguraMetros: item.largura, alturaMetros: item.altura, quantidadePecas: item.quantidade }
+            : undefined,
       });
 
       return {
@@ -182,6 +191,7 @@ export async function createOrcamento(empresaId: string, data: OrcamentoInput) {
         custoMateriaisCentavos: resultado.custoMateriaisCentavos,
         custoMaoDeObraCentavos: resultado.custoMaoDeObraCentavos,
         custoMaquinaCentavos: resultado.custoMaquinaCentavos,
+        custoConsumiveisCentavos: resultado.custoConsumiveisCentavos,
         custoTotalCentavos: resultado.custoTotalCentavos,
         precoUnitarioCentavos: Math.round(resultado.precoTotalCentavos / item.quantidade),
         precoTotalCentavos: resultado.precoTotalCentavos,

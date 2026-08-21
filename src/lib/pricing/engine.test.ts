@@ -150,6 +150,108 @@ describe("calcularItem", () => {
     expect(resultado.precoTotalCentavos).toBe(1400);
   });
 
+  it("perda por encaixe: 1 peça por largura de bobina, sobra a largura não usada", () => {
+    // Bobina de 1.6m, peça de 0.9m de largura x 2m de altura, 1 peça.
+    // Só cabe 1 peça por largura (2×0.9=1.8 > 1.6) — área bruta consumida =
+    // 1.6 × 2 = 3.2m² (não 0.9×2=1.8m², que seria o naive sem considerar a bobina).
+    const input: CalcularItemInput = {
+      composicaoInsumos: [
+        {
+          quantidadePorUnidadeBase: 1,
+          insumo: { custoUnitarioCentavos: 1000, percentualPerda: 0, larguraBobinaMetros: 1.6 },
+        },
+      ],
+      composicaoServicos: [],
+      quantidadeUnidadeBase: 1.8, // área nominal da peça (0.9 x 2)
+      config: { margemLucro: 0, impostoPercentual: 0, comissaoVendedor: 0, overheadPercentual: 0 },
+      dimensoes: { larguraMetros: 0.9, alturaMetros: 2, quantidadePecas: 1 },
+    };
+    const resultado = calcularItem(input);
+    // 3.2m² * 1000 centavos/m² = 3200 (em vez de 1800 sem o encaixe)
+    expect(resultado.custoMateriaisCentavos).toBe(3200);
+  });
+
+  it("perda por encaixe: várias peças cabem lado a lado, reduz a sobra por peça", () => {
+    // Bobina de 1.6m, peças de 0.5m de largura — cabem 3 por largura (3×0.5=1.5 ≤ 1.6).
+    // área bruta por peça = 1.6 × altura / 3.
+    const input: CalcularItemInput = {
+      composicaoInsumos: [
+        {
+          quantidadePorUnidadeBase: 1,
+          insumo: { custoUnitarioCentavos: 1000, percentualPerda: 0, larguraBobinaMetros: 1.6 },
+        },
+      ],
+      composicaoServicos: [],
+      quantidadeUnidadeBase: 1, // 0.5 x 2 x 1 = 1m² nominal
+      config: { margemLucro: 0, impostoPercentual: 0, comissaoVendedor: 0, overheadPercentual: 0 },
+      dimensoes: { larguraMetros: 0.5, alturaMetros: 2, quantidadePecas: 1 },
+    };
+    const resultado = calcularItem(input);
+    // área bruta = (1.6 * 2) / 3 = 1.0667m² -> * 1000 = 1067 centavos (arredondado)
+    expect(resultado.custoMateriaisCentavos).toBe(1067);
+  });
+
+  it("sem dimensões nem largura de bobina, mantém o comportamento anterior (só %perda)", () => {
+    const input: CalcularItemInput = {
+      composicaoInsumos: [
+        {
+          quantidadePorUnidadeBase: 1,
+          insumo: { custoUnitarioCentavos: 1000, percentualPerda: 0, larguraBobinaMetros: 1.6 },
+        },
+      ],
+      composicaoServicos: [],
+      quantidadeUnidadeBase: 5,
+      config: { margemLucro: 0, impostoPercentual: 0, comissaoVendedor: 0, overheadPercentual: 0 },
+    };
+    const resultado = calcularItem(input);
+    expect(resultado.custoMateriaisCentavos).toBe(5000);
+  });
+
+  it("custo de tinta por m² soma ao custo de consumíveis quando a máquina informa custoTintaPorM2Centavos", () => {
+    const input: CalcularItemInput = {
+      composicaoInsumos: [],
+      composicaoServicos: [
+        {
+          quantidadePorUnidadeBase: 2,
+          servico: {
+            custoMaoDeObraHoraCentavos: 3000,
+            unidadeReferencia: "POR_M2",
+            maquina: { custoHoraCalculadoCentavos: 1200, custoTintaPorM2Centavos: 800 },
+          },
+        },
+      ],
+      quantidadeUnidadeBase: 10,
+      config: { margemLucro: 0, impostoPercentual: 0, comissaoVendedor: 0, overheadPercentual: 0 },
+      dimensoes: { larguraMetros: 2, alturaMetros: 5, quantidadePecas: 1 }, // 10m²
+    };
+    const resultado = calcularItem(input);
+    // 10m² * 800 centavos/m² = 8000
+    expect(resultado.custoConsumiveisCentavos).toBe(8000);
+    expect(resultado.custoDiretoCentavos).toBe(
+      resultado.custoMaoDeObraCentavos + resultado.custoMaquinaCentavos + 8000,
+    );
+  });
+
+  it("sem dimensões, não calcula custo de tinta mesmo com a máquina configurada", () => {
+    const input: CalcularItemInput = {
+      composicaoInsumos: [],
+      composicaoServicos: [
+        {
+          quantidadePorUnidadeBase: 2,
+          servico: {
+            custoMaoDeObraHoraCentavos: 3000,
+            unidadeReferencia: "POR_M2",
+            maquina: { custoHoraCalculadoCentavos: 1200, custoTintaPorM2Centavos: 800 },
+          },
+        },
+      ],
+      quantidadeUnidadeBase: 10,
+      config: { margemLucro: 0, impostoPercentual: 0, comissaoVendedor: 0, overheadPercentual: 0 },
+    };
+    const resultado = calcularItem(input);
+    expect(resultado.custoConsumiveisCentavos).toBe(0);
+  });
+
   it("trata serviço FIXO como tempo total fixo, não escalado pela quantidade", () => {
     const input: CalcularItemInput = {
       composicaoInsumos: [],

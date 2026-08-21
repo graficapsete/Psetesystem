@@ -233,6 +233,7 @@ export function OrcamentoDetalheClient({
 
   const categorizacao = categorizarCustos({
     custoMateriaisCentavos: orcamento.itens.reduce((s, i) => s + i.custoMateriaisCentavos, 0),
+    custoConsumiveisCentavos: orcamento.itens.reduce((s, i) => s + i.custoConsumiveisCentavos, 0),
     custoMaoDeObraCentavos: orcamento.itens.reduce((s, i) => s + i.custoMaoDeObraCentavos, 0),
     custoMaquinaCentavos: orcamento.itens.reduce((s, i) => s + i.custoMaquinaCentavos, 0),
     overheadCentavos: itensComBreakdown.reduce((s, { breakdown }) => s + breakdown.overheadCentavos, 0),
@@ -495,6 +496,7 @@ export function OrcamentoDetalheClient({
               <TableRow>
                 <TableHead>Descrição</TableHead>
                 <TableHead>Materiais</TableHead>
+                <TableHead>Consumíveis</TableHead>
                 <TableHead>Mão de obra</TableHead>
                 <TableHead>Máquina</TableHead>
                 <TableHead>Overhead</TableHead>
@@ -510,6 +512,7 @@ export function OrcamentoDetalheClient({
                 <TableRow key={item.id}>
                   <TableCell className="font-medium">{item.descricao}</TableCell>
                   <TableCell>{formatCentavos(item.custoMateriaisCentavos)}</TableCell>
+                  <TableCell>{formatCentavos(item.custoConsumiveisCentavos)}</TableCell>
                   <TableCell>{formatCentavos(item.custoMaoDeObraCentavos)}</TableCell>
                   <TableCell>{formatCentavos(item.custoMaquinaCentavos)}</TableCell>
                   <TableCell>{formatCentavos(breakdown.overheadCentavos)}</TableCell>

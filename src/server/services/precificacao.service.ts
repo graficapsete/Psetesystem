@@ -74,6 +74,7 @@ export function createMaquina(empresaId: string, data: MaquinaInput) {
       custoManutencaoMensalCentavos: data.custoManutencaoMensalCentavos,
       horasProdutivasMes: data.horasProdutivasMes,
       custoHoraCalculadoCentavos,
+      custoTintaPorM2Centavos: data.custoTintaPorM2Centavos ?? null,
     },
   });
 }
@@ -94,6 +95,7 @@ export function updateMaquina(empresaId: string, id: string, data: MaquinaInput)
       custoManutencaoMensalCentavos: data.custoManutencaoMensalCentavos,
       horasProdutivasMes: data.horasProdutivasMes,
       custoHoraCalculadoCentavos,
+      custoTintaPorM2Centavos: data.custoTintaPorM2Centavos ?? null,
     },
   });
 }

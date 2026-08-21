@@ -296,6 +296,9 @@ model Maquina {
   custoManutencaoMensalCentavos Int     @default(0)
   horasProdutivasMes            Float   @default(160)
   custoHoraCalculadoCentavos    Int
+  /// Custo de tinta/consumíveis por m² impresso — só relevante para máquinas
+  /// de impressão; nulo para plotters de corte, calandras etc.
+  custoTintaPorM2Centavos       Int?
   ativo                         Boolean @default(true)
 
   empresa  Empresa           @relation(fields: [empresaId], references: [id], onDelete: Cascade)
@@ -539,20 +542,22 @@ model OrcamentoEvento {
 }
 
 model OrcamentoItem {
-  id                     String  @id @default(cuid())
-  orcamentoId            String
-  produtoTemplateId      String?
-  descricao              String
-  quantidade             Float
-  largura                Float?
-  altura                 Float?
-  areaM2                 Float?
-  custoMateriaisCentavos Int
-  custoMaoDeObraCentavos Int
-  custoMaquinaCentavos   Int
-  custoTotalCentavos     Int
-  precoUnitarioCentavos  Int
-  precoTotalCentavos     Int
+  id                       String  @id @default(cuid())
+  orcamentoId              String
+  produtoTemplateId        String?
+  descricao                String
+  quantidade               Float
+  largura                  Float?
+  altura                   Float?
+  areaM2                   Float?
+  custoMateriaisCentavos   Int
+  custoMaoDeObraCentavos   Int
+  custoMaquinaCentavos     Int
+  /// Custo de tinta/consumíveis das máquinas de impressão usadas — já incluído no custoTotalCentavos.
+  custoConsumiveisCentavos Int     @default(0)
+  custoTotalCentavos       Int
+  precoUnitarioCentavos    Int
+  precoTotalCentavos       Int
 
   orcamento       Orcamento        @relation(fields: [orcamentoId], references: [id], onDelete: Cascade)
   produtoTemplate ProdutoTemplate? @relation(fields: [produtoTemplateId], references: [id])

@@ -32,6 +32,7 @@ export interface Maquina {
   custoManutencaoMensalCentavos: number;
   horasProdutivasMes: number;
   custoHoraCalculadoCentavos: number;
+  custoTintaPorM2Centavos: number | null;
   ativo: boolean;
 }
 
@@ -47,7 +48,12 @@ export interface Servico {
   id: string;
   nome: string;
   maquinaId: string | null;
-  maquina: { id: string; nome: string; custoHoraCalculadoCentavos?: number } | null;
+  maquina: {
+    id: string;
+    nome: string;
+    custoHoraCalculadoCentavos?: number;
+    custoTintaPorM2Centavos?: number | null;
+  } | null;
   tempoPadraoMinutos: number;
   unidadeReferencia: string;
   custoMaoDeObraHoraCentavos: number;

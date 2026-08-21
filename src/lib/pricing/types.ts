@@ -3,6 +3,8 @@ export type UnidadeReferenciaServico = "POR_M2" | "POR_UNIDADE" | "POR_METRO_LIN
 export interface InsumoCalc {
   custoUnitarioCentavos: number;
   percentualPerda: number;
+  /** Largura da bobina (m), quando o insumo é comprado em rolo — habilita o cálculo de perda por encaixe (nesting). */
+  larguraBobinaMetros?: number | null;
 }
 
 export interface ComposicaoInsumoCalc {
@@ -12,6 +14,15 @@ export interface ComposicaoInsumoCalc {
 
 export interface MaquinaCalc {
   custoHoraCalculadoCentavos: number;
+  /** Custo de tinta/consumíveis por m² impresso — null/undefined para máquinas sem impressão (plotter de corte etc.). */
+  custoTintaPorM2Centavos?: number | null;
+}
+
+/** Dimensões reais da peça cortada — usadas para a perda por encaixe na largura da bobina e para o custo de tinta por m². */
+export interface DimensoesItemCalc {
+  larguraMetros: number;
+  alturaMetros: number;
+  quantidadePecas: number;
 }
 
 export interface ServicoCalc {
@@ -39,12 +50,16 @@ export interface CalcularItemInput {
   /** Quantidade total na unidade base do produto (ex.: m² totais, ou nº de unidades totais). */
   quantidadeUnidadeBase: number;
   config: ConfiguracaoPrecificacaoCalc;
+  /** Largura/altura/qtd. de peças reais — opcional; quando informado, habilita perda por encaixe na bobina e custo de tinta por m². */
+  dimensoes?: DimensoesItemCalc;
 }
 
 export interface ResultadoCalculoItem {
   custoMateriaisCentavos: number;
   custoMaoDeObraCentavos: number;
   custoMaquinaCentavos: number;
+  /** Custo de tinta/consumíveis das máquinas de impressão usadas — já incluído no custoDiretoCentavos. */
+  custoConsumiveisCentavos: number;
   custoDiretoCentavos: number;
   /** Rateio de custo fixo (overheadPercentual sobre o custo direto) — já incluído no custoTotalCentavos. */
   overheadCentavos: number;
@@ -65,6 +80,7 @@ export interface MaquinaCustoHoraInput {
 
 export interface CategorizacaoCustosInput {
   custoMateriaisCentavos: number;
+  custoConsumiveisCentavos?: number;
   custoMaoDeObraCentavos: number;
   custoMaquinaCentavos: number;
   overheadCentavos: number;
