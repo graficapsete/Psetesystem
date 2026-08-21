@@ -190,6 +190,17 @@ export function useAtualizarStatusOrcamentoGenerico() {
   });
 }
 
+export function useVersionarOrcamento() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      fetchJson<{ id: string; numero: number; versao: number }>(`/api/orcamentos/${id}/versionar`, {
+        method: "POST",
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["orcamentos"] }),
+  });
+}
+
 export function useConverterEmOrdemProducao(id: string) {
   const qc = useQueryClient();
   return useMutation({

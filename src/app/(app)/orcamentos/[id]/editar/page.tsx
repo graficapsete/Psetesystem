@@ -30,8 +30,8 @@ export default async function EditarOrcamentoPage({ params }: { params: Promise<
     ]);
 
   if (!orcamento) notFound();
-  // Só dá para editar em rascunho — uma vez enviado, qualquer mudança vira uma nova versão.
-  if (orcamento.status !== "RASCUNHO") redirect(`/orcamentos/${id}`);
+  // Editável em qualquer status, exceto convertido (já virou OP + contas a receber/comissão).
+  if (orcamento.status === "CONVERTIDO") redirect(`/orcamentos/${id}`);
 
   const dadosIniciais: OrcamentoInput = {
     clienteId: orcamento.clienteId,

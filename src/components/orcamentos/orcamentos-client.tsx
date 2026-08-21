@@ -6,7 +6,19 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { Plus, Eye, FileText, ThumbsUp, ThumbsDown, CalendarPlus, LayoutGrid, List as ListIcon } from "lucide-react";
+import {
+  Plus,
+  Eye,
+  FileText,
+  ThumbsUp,
+  ThumbsDown,
+  CalendarPlus,
+  LayoutGrid,
+  List as ListIcon,
+  Download,
+  Link2,
+  CopyPlus,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { SearchInput } from "@/components/ui/search-input";
@@ -33,6 +45,7 @@ import {
   useAtualizarStatusOrcamentoGenerico,
   useAtualizarClassificacaoOrcamento,
   useCriarEventoOrcamento,
+  useVersionarOrcamento,
   type OrcamentoListItem,
 } from "@/hooks/use-orcamentos";
 import { orcamentoEventoSchema, TIPOS_EVENTO_ORCAMENTO, type OrcamentoEventoInput } from "@/lib/validators/orcamento.schema";
@@ -263,6 +276,8 @@ function OrcamentoRow({ orcamento: o }: { orcamento: OrcamentoListItem }) {
   const router = useRouter();
   const atualizarStatus = useAtualizarStatusOrcamento(o.id);
   const atualizarClassificacao = useAtualizarClassificacaoOrcamento(o.id);
+  const versionar = useVersionarOrcamento();
+  const [gerandoLink, setGerandoLink] = useState(false);
 
   const resumoItem = o.itens[0]?.produtoTemplate?.nome ?? o.itens[0]?.descricao ?? "—";
   const dias = diasRestantes(o.criadoEm, o.validadeDias);
@@ -282,6 +297,31 @@ function OrcamentoRow({ orcamento: o }: { orcamento: OrcamentoListItem }) {
   async function mudarClassificacao(valor: string) {
     try {
       await atualizarClassificacao.mutateAsync(valor);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro inesperado");
+    }
+  }
+
+  async function copiarLink() {
+    setGerandoLink(true);
+    try {
+      const res = await fetch(`/api/orcamentos/${o.id}/link`, { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Não foi possível gerar o link");
+      await navigator.clipboard.writeText(`${window.location.origin}/orcamento/${data.token}`);
+      toast.success("Link copiado! Envie para o cliente aprovar online.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro ao gerar o link");
+    } finally {
+      setGerandoLink(false);
+    }
+  }
+
+  async function versionarOrcamento() {
+    try {
+      const nova = await versionar.mutateAsync(o.id);
+      toast.success(`Versão v${nova.versao} criada — orçamento #${nova.numero}`);
+      router.push(`/orcamentos/${nova.id}/editar`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Erro inesperado");
     }
@@ -369,6 +409,22 @@ function OrcamentoRow({ orcamento: o }: { orcamento: OrcamentoListItem }) {
       </div>
 
       <div className="flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
+        <Button variant="outline" size="icon-sm" asChild title="Baixar orçamento (PDF)">
+          <a href={`/api/orcamentos/${o.id}/pdf`} target="_blank" rel="noopener noreferrer">
+            <Download className="size-3.5" />
+          </a>
+        </Button>
+        {(o.status === "ENVIADO" || o.status === "APROVADO") && (
+          <Button
+            variant="outline"
+            size="icon-sm"
+            disabled={gerandoLink}
+            onClick={copiarLink}
+            title="Copiar link do orçamento"
+          >
+            <Link2 className="size-3.5" />
+          </Button>
+        )}
         {o.status === "ENVIADO" && (
           <>
             <Button
@@ -393,6 +449,15 @@ function OrcamentoRow({ orcamento: o }: { orcamento: OrcamentoListItem }) {
             </Button>
           </>
         )}
+        <Button
+          variant="outline"
+          size="icon-sm"
+          disabled={versionar.isPending}
+          onClick={versionarOrcamento}
+          title="Criar nova versão"
+        >
+          <CopyPlus className="size-3.5" />
+        </Button>
         <Button variant="outline" size="sm" asChild>
           <Link href={`/orcamentos/${o.id}`}>
             <Eye className="size-3.5" />

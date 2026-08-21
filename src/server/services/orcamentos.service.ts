@@ -314,17 +314,24 @@ export async function createOrcamento(empresaId: string, data: OrcamentoInput, p
 }
 
 /**
- * Edita um orçamento existente — só permitido em RASCUNHO (uma vez enviado
- * ao cliente, qualquer alteração vira uma nova versão, não uma edição
- * silenciosa do mesmo registro). Recalcula tudo do zero com o motor de
+ * Edita um orçamento existente — permitido em qualquer status, exceto
+ * CONVERTIDO (a partir daí já existem Ordem de Produção e contas a
+ * receber/comissão gerados a partir dos dados atuais, e editar o orçamento
+ * depois disso criaria uma divergência silenciosa com o que já foi gerado).
+ * Editar um orçamento ENVIADO/APROVADO não reverte o status — é o vendedor
+ * corrigindo o que já foi combinado (item, forma de pagamento etc.), não uma
+ * nova proposta; para preservar o que o cliente já viu, use
+ * criarNovaVersaoOrcamento. Recalcula tudo do zero com o motor de
  * precificação, exatamente como createOrcamento, e substitui itens,
  * comissionados e custos adicionais dentro de uma transação.
  */
 export async function updateOrcamento(empresaId: string, id: string, data: OrcamentoInput, papel: PapelSessao) {
   const existente = await prisma.orcamento.findFirst({ where: { id, empresaId } });
   if (!existente) throw new Error("Orçamento não encontrado");
-  if (existente.status !== "RASCUNHO") {
-    throw new Error("Só é possível editar orçamentos em rascunho — envie uma nova versão a partir deste.");
+  if (existente.status === "CONVERTIDO") {
+    throw new Error(
+      "Este orçamento já foi convertido em Ordem de Produção e não pode mais ser editado — crie uma nova versão.",
+    );
   }
 
   const config = {
@@ -404,6 +411,92 @@ export async function updateOrcamento(empresaId: string, id: string, data: Orcam
       where: { id },
       include: { itens: true, comissionados: true, custosAdicionais: true },
     });
+  });
+}
+
+/**
+ * Cria uma nova versão editável do orçamento, preservando o registro atual
+ * intacto (o que o cliente já viu/aprovou não é reescrito). A nova versão
+ * nasce em RASCUNHO com número próprio, ligada à raiz original via
+ * orcamentoOrigemId — para renegociar um orçamento já enviado/aprovado sem
+ * apagar o histórico do que foi combinado antes.
+ */
+export async function criarNovaVersaoOrcamento(empresaId: string, id: string) {
+  const original = await prisma.orcamento.findFirst({
+    where: { id, empresaId },
+    include: { itens: true, comissionados: true, custosAdicionais: true },
+  });
+  if (!original) throw new Error("Orçamento não encontrado");
+
+  const numero = await proximoNumeroOrcamento(empresaId);
+  const origemId = original.orcamentoOrigemId ?? original.id;
+
+  return prisma.orcamento.create({
+    data: {
+      empresaId,
+      clienteId: original.clienteId,
+      vendedorId: original.vendedorId,
+      atendenteId: original.atendenteId,
+      enderecoEntregaId: original.enderecoEntregaId,
+      numero,
+      versao: original.versao + 1,
+      orcamentoOrigemId: origemId,
+      status: "RASCUNHO",
+      classificacao: original.classificacao,
+      validadeDias: original.validadeDias,
+      observacoes: original.observacoes,
+      observacoesProducao: original.observacoesProducao,
+      observacoesFinanceiro: original.observacoesFinanceiro,
+      trabalho: original.trabalho,
+      logistica: original.logistica,
+      campanha: original.campanha,
+      formaPagamentoId: original.formaPagamentoId,
+      formaPagamento: original.formaPagamento,
+      condicoesPagamento: original.condicoesPagamento,
+      tipoFaturamento: original.tipoFaturamento,
+      margemLucro: original.margemLucro,
+      impostoPercentual: original.impostoPercentual,
+      comissaoPercentual: original.comissaoPercentual,
+      overheadPercentual: original.overheadPercentual,
+      tarifaFinanceiraPercentual: original.tarifaFinanceiraPercentual,
+      subtotalCentavos: original.subtotalCentavos,
+      descontoCentavos: original.descontoCentavos,
+      totalCentavos: original.totalCentavos,
+      itens: {
+        create: original.itens.map((i) => ({
+          produtoTemplateId: i.produtoTemplateId,
+          descricao: i.descricao,
+          quantidade: i.quantidade,
+          largura: i.largura,
+          altura: i.altura,
+          areaM2: i.areaM2,
+          custoMateriaisCentavos: i.custoMateriaisCentavos,
+          custoMaoDeObraCentavos: i.custoMaoDeObraCentavos,
+          custoMaquinaCentavos: i.custoMaquinaCentavos,
+          custoConsumiveisCentavos: i.custoConsumiveisCentavos,
+          custoTotalCentavos: i.custoTotalCentavos,
+          precoUnitarioCentavos: i.precoUnitarioCentavos,
+          precoTotalCentavos: i.precoTotalCentavos,
+        })),
+      },
+      comissionados: {
+        create: original.comissionados.map((c) => ({
+          funcionarioId: c.funcionarioId,
+          nomeExterno: c.nomeExterno,
+          tipo: c.tipo,
+          percentual: c.percentual,
+        })),
+      },
+      custosAdicionais: {
+        create: original.custosAdicionais.map((c) => ({
+          tipo: c.tipo,
+          descricao: c.descricao,
+          horas: c.horas,
+          valorHoraCentavos: c.valorHoraCentavos,
+          valorCentavos: c.valorCentavos,
+        })),
+      },
+    },
   });
 }
 

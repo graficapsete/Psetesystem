@@ -324,15 +324,15 @@ export function OrcamentoDetalheClient({
                 </Button>
               </>
             )}
+            {orcamento.status !== "CONVERTIDO" && (
+              <Button variant="outline" asChild>
+                <Link href={`/orcamentos/${orcamento.id}/editar`}>Editar</Link>
+              </Button>
+            )}
             {orcamento.status === "RASCUNHO" && (
-              <>
-                <Button variant="outline" asChild>
-                  <Link href={`/orcamentos/${orcamento.id}/editar`}>Editar</Link>
-                </Button>
-                <Button disabled={atualizarStatus.isPending} onClick={() => mudarStatus("ENVIADO")}>
-                  Enviar ao cliente
-                </Button>
-              </>
+              <Button disabled={atualizarStatus.isPending} onClick={() => mudarStatus("ENVIADO")}>
+                Enviar ao cliente
+              </Button>
             )}
             {orcamento.status === "ENVIADO" && (
               <>
