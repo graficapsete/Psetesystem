@@ -1,18 +1,42 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2, ChevronDown, Car } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { orcamentoSchema, type OrcamentoInput } from "@/lib/validators/orcamento.schema";
 import { useCreateOrcamento, useUpdateOrcamento } from "@/hooks/use-orcamentos";
 import { CurrencyInput, PercentInput } from "@/components/precificacao/currency-input";
@@ -28,6 +52,12 @@ import type { UnidadeReferenciaServico } from "@/lib/pricing/types";
 import { formatCentavos, formatPercentual, cn } from "@/lib/utils";
 import { AlertTriangle } from "lucide-react";
 import { ComposicaoCustosChart } from "@/components/orcamentos/composicao-custos-chart";
+import {
+  BIBLIOTECA_CUSTOS_DIVERSOS,
+  BIBLIOTECA_HORA_HOMEM,
+  BIBLIOTECA_DESTINOS_DESLOCAMENTO,
+  DESLOCAMENTO_VALOR_KM_CENTAVOS,
+} from "@/lib/biblioteca-catalogo";
 
 interface TemplateComposto {
   id: string;
@@ -57,6 +87,118 @@ interface ClienteEnderecoResumo {
 }
 
 const LOGISTICA_OPCOES = ["Instalado", "Entrega", "Retirada"];
+
+const REGIOES_DESLOCAMENTO = ["Salvador", "Região Metropolitana"] as const;
+
+/**
+ * Custo de deslocamento calculado por km rodado (ida e volta), com destinos
+ * comuns pré-preenchidos a partir de Simões Filho (sede da Psete) para
+ * agilizar — km e valor/km continuam livres para ajuste.
+ */
+function DeslocamentoDialog({
+  onAdicionar,
+}: {
+  onAdicionar: (data: { descricao: string; valorCentavos: number }) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [destino, setDestino] = useState("");
+  const [km, setKm] = useState("0");
+  const [valorKm, setValorKm] = useState(DESLOCAMENTO_VALOR_KM_CENTAVOS);
+
+  const kmNumero = Number(km) || 0;
+  const totalCentavos = Math.round(kmNumero * 2 * valorKm);
+
+  function selecionarDestino(nome: string) {
+    setDestino(nome);
+    const d = BIBLIOTECA_DESTINOS_DESLOCAMENTO.find((x) => x.nome === nome);
+    if (d) setKm(String(d.distanciaKm));
+  }
+
+  function resetar() {
+    setDestino("");
+    setKm("0");
+    setValorKm(DESLOCAMENTO_VALOR_KM_CENTAVOS);
+  }
+
+  function confirmar() {
+    if (kmNumero <= 0) return;
+    onAdicionar({
+      descricao: `Deslocamento — ${destino || "km avulso"} (${kmNumero} km ida e volta)`,
+      valorCentavos: totalCentavos,
+    });
+    setOpen(false);
+    resetar();
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(v) => {
+        setOpen(v);
+        if (!v) resetar();
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button type="button" variant="outline" size="sm">
+          <Car className="size-3.5" />
+          Deslocamento
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Custo de deslocamento</DialogTitle>
+          <DialogDescription>
+            Calculado por km rodado (ida e volta), partindo de Simões Filho. Escolha um destino comum em
+            Salvador/Região Metropolitana ou informe o km manualmente.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-4">
+          <div className="grid gap-1.5">
+            <label className="text-sm font-medium">Destino (opcional)</label>
+            <Select value={destino} onValueChange={selecionarDestino}>
+              <SelectTrigger className="w-full">
+                <SelectValue placeholder="Selecione um destino comum" />
+              </SelectTrigger>
+              <SelectContent>
+                {REGIOES_DESLOCAMENTO.map((regiao) => (
+                  <SelectGroup key={regiao}>
+                    <SelectLabel>{regiao}</SelectLabel>
+                    {BIBLIOTECA_DESTINOS_DESLOCAMENTO.filter((d) => d.regiao === regiao).map((d) => (
+                      <SelectItem key={d.nome} value={d.nome}>
+                        {d.nome} — {d.distanciaKm} km
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="grid gap-1.5">
+              <label className="text-sm font-medium">Distância de ida (km)</label>
+              <Input type="number" min="0" step="1" value={km} onChange={(e) => setKm(e.target.value)} />
+            </div>
+            <div className="grid gap-1.5">
+              <label className="text-sm font-medium">Valor por km</label>
+              <CurrencyInput value={valorKm} onChange={setValorKm} />
+            </div>
+          </div>
+          <div className="bg-muted/40 flex items-center justify-between rounded-md border p-3 text-sm">
+            <span className="text-muted-foreground">
+              {kmNumero} km × 2 (ida e volta) × {formatCentavos(valorKm)}
+            </span>
+            <span className="text-base font-semibold">{formatCentavos(totalCentavos)}</span>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button type="button" disabled={kmNumero <= 0} onClick={confirmar}>
+            Adicionar ao orçamento
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 export function NovoOrcamentoClient({
   clientes,
@@ -790,40 +932,101 @@ export function NovoOrcamentoClient({
             <CardHeader className="flex-row items-center justify-between">
               <CardTitle>Custos diversos e hora homem</CardTitle>
               <div className="flex gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button type="button" variant="outline" size="sm">
+                      <Plus className="size-3.5" />
+                      Custo diverso
+                      <ChevronDown className="size-3.5 opacity-60" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-72">
+                    <DropdownMenuItem
+                      onClick={() =>
+                        appendCustoAdicional({
+                          tipo: "DIVERSO",
+                          descricao: "",
+                          valorCentavos: 0,
+                          horas: undefined,
+                          valorHoraCentavos: undefined,
+                        })
+                      }
+                    >
+                      Personalizado (em branco)
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    {BIBLIOTECA_CUSTOS_DIVERSOS.map((item) => (
+                      <DropdownMenuItem
+                        key={item.nome}
+                        onClick={() =>
+                          appendCustoAdicional({
+                            tipo: "DIVERSO",
+                            descricao: item.nome,
+                            valorCentavos: item.valorCentavos,
+                            horas: undefined,
+                            valorHoraCentavos: undefined,
+                          })
+                        }
+                      >
+                        <span className="flex-1">{item.nome}</span>
+                        <span className="text-muted-foreground text-xs">{formatCentavos(item.valorCentavos)}</span>
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button type="button" variant="outline" size="sm">
+                      <Plus className="size-3.5" />
+                      Hora homem
+                      <ChevronDown className="size-3.5 opacity-60" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-72">
+                    <DropdownMenuItem
+                      onClick={() =>
+                        appendCustoAdicional({
+                          tipo: "HORA_HOMEM",
+                          descricao: "",
+                          valorCentavos: 0,
+                          horas: 1,
+                          valorHoraCentavos: 0,
+                        })
+                      }
+                    >
+                      Personalizado (em branco)
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    {BIBLIOTECA_HORA_HOMEM.map((item) => (
+                      <DropdownMenuItem
+                        key={item.nome}
+                        onClick={() =>
+                          appendCustoAdicional({
+                            tipo: "HORA_HOMEM",
+                            descricao: item.nome,
+                            valorCentavos: item.valorHoraCentavos,
+                            horas: 1,
+                            valorHoraCentavos: item.valorHoraCentavos,
+                          })
+                        }
+                      >
+                        <span className="flex-1">{item.nome}</span>
+                        <span className="text-muted-foreground text-xs">{formatCentavos(item.valorHoraCentavos)}/h</span>
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <DeslocamentoDialog
+                  onAdicionar={(data) =>
                     appendCustoAdicional({
                       tipo: "DIVERSO",
-                      descricao: "",
-                      valorCentavos: 0,
+                      descricao: data.descricao,
+                      valorCentavos: data.valorCentavos,
                       horas: undefined,
                       valorHoraCentavos: undefined,
                     })
                   }
-                >
-                  <Plus className="size-3.5" />
-                  Custo diverso
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    appendCustoAdicional({
-                      tipo: "HORA_HOMEM",
-                      descricao: "",
-                      valorCentavos: 0,
-                      horas: 1,
-                      valorHoraCentavos: 0,
-                    })
-                  }
-                >
-                  <Plus className="size-3.5" />
-                  Hora homem
-                </Button>
+                />
               </div>
             </CardHeader>
             <CardContent className="grid gap-3">

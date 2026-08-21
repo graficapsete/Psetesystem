@@ -1,8 +1,10 @@
 /**
  * Catálogo estático de itens comuns do setor de comunicação visual, usado para
- * agilizar o cadastro inicial de materiais/máquinas/serviços/templates — o
- * usuário escolhe da biblioteca em vez de digitar tudo do zero. Valores de
- * custo são estimativas de mercado, editáveis depois de adicionados.
+ * agilizar o cadastro inicial de materiais/máquinas/serviços/templates, e
+ * também os custos diversos, hora homem e deslocamento lançados direto no
+ * orçamento — o usuário escolhe da biblioteca em vez de digitar tudo do zero.
+ * Valores de custo e distâncias são estimativas, editáveis depois de
+ * adicionados.
  *
  * Puramente dados (sem "server-only") — importado tanto por componentes
  * client (para listar as opções) quanto pelo serviço de importação de
@@ -32,6 +34,23 @@ export interface BibliotecaServico {
   custoMaoDeObraHoraCentavos: number;
   /** Nome de uma BibliotecaMaquina — se ainda não existir na empresa, é criada junto ao importar o serviço/template. */
   maquinaSugerida?: string;
+}
+
+export interface BibliotecaCustoDiverso {
+  nome: string;
+  valorCentavos: number;
+}
+
+export interface BibliotecaHoraHomem {
+  nome: string;
+  valorHoraCentavos: number;
+}
+
+export interface BibliotecaDestinoDeslocamento {
+  nome: string;
+  regiao: "Salvador" | "Região Metropolitana";
+  /** Distância aproximada de ida, em km, partindo de Simões Filho (sede da Psete) — editável no orçamento. */
+  distanciaKm: number;
 }
 
 export interface BibliotecaTemplate {
@@ -76,6 +95,50 @@ export const BIBLIOTECA_SERVICOS: BibliotecaServico[] = [
   { nome: "Laminação", tempoPadraoMinutos: 2, unidadeReferencia: "POR_M2", custoMaoDeObraHoraCentavos: 2200 },
   { nome: "Aplicação/Instalação", tempoPadraoMinutos: 8, unidadeReferencia: "POR_M2", custoMaoDeObraHoraCentavos: 3000 },
   { nome: "Acabamento com Ilhoses", tempoPadraoMinutos: 15, unidadeReferencia: "FIXO", custoMaoDeObraHoraCentavos: 2000 },
+];
+
+export const BIBLIOTECA_CUSTOS_DIVERSOS: BibliotecaCustoDiverso[] = [
+  { nome: "Frete/transportadora", valorCentavos: 8000 },
+  { nome: "Embalagem reforçada / cantoneira", valorCentavos: 3500 },
+  { nome: "Taxa de urgência", valorCentavos: 15000 },
+  { nome: "Locação de andaime/plataforma", valorCentavos: 25000 },
+  { nome: "Aluguel de caçamba/guindauto", valorCentavos: 35000 },
+  { nome: "Estacionamento/pedágio", valorCentavos: 2000 },
+  { nome: "ART/laudo técnico", valorCentavos: 20000 },
+  { nome: "Seguro de transporte da peça", valorCentavos: 5000 },
+];
+
+export const BIBLIOTECA_HORA_HOMEM: BibliotecaHoraHomem[] = [
+  { nome: "Auxiliar de instalação", valorHoraCentavos: 2500 },
+  { nome: "Instalador", valorHoraCentavos: 3500 },
+  { nome: "Técnico especializado (elétrica/estrutura)", valorHoraCentavos: 5500 },
+  { nome: "Motorista", valorHoraCentavos: 3000 },
+  { nome: "Operador de máquina", valorHoraCentavos: 3500 },
+  { nome: "Designer/arte-finalista (hora extra)", valorHoraCentavos: 4500 },
+];
+
+/** Valor padrão por km rodado (ida) — cobre combustível + desgaste do veículo, editável no orçamento. */
+export const DESLOCAMENTO_VALOR_KM_CENTAVOS = 250;
+
+/**
+ * Distâncias aproximadas de ida partindo de Simões Filho/BA, onde a Psete fica
+ * sediada — dentro da própria Região Metropolitana de Salvador. Servem só
+ * para agilizar o preenchimento; o km e o valor por km continuam editáveis.
+ */
+export const BIBLIOTECA_DESTINOS_DESLOCAMENTO: BibliotecaDestinoDeslocamento[] = [
+  { nome: "Simões Filho (local)", regiao: "Região Metropolitana", distanciaKm: 5 },
+  { nome: "Salvador - Subúrbio/Periferia (Águas Claras, Paripe)", regiao: "Salvador", distanciaKm: 15 },
+  { nome: "Salvador - Cidade Baixa/Comércio", regiao: "Salvador", distanciaKm: 25 },
+  { nome: "Salvador - Centro/Barris", regiao: "Salvador", distanciaKm: 28 },
+  { nome: "Salvador - Pituba/Itaigara/Iguatemi", regiao: "Salvador", distanciaKm: 38 },
+  { nome: "Salvador - Barra/Orla", regiao: "Salvador", distanciaKm: 42 },
+  { nome: "Salvador - Aeroporto", regiao: "Salvador", distanciaKm: 48 },
+  { nome: "Candeias", regiao: "Região Metropolitana", distanciaKm: 15 },
+  { nome: "São Francisco do Conde", regiao: "Região Metropolitana", distanciaKm: 20 },
+  { nome: "Dias d'Ávila", regiao: "Região Metropolitana", distanciaKm: 22 },
+  { nome: "Camaçari", regiao: "Região Metropolitana", distanciaKm: 35 },
+  { nome: "Lauro de Freitas", regiao: "Região Metropolitana", distanciaKm: 40 },
+  { nome: "Madre de Deus", regiao: "Região Metropolitana", distanciaKm: 35 },
 ];
 
 export const BIBLIOTECA_TEMPLATES: BibliotecaTemplate[] = [
