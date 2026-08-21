@@ -14,7 +14,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (!parsed.success) {
       return NextResponse.json({ error: "Dados inválidos" }, { status: 400 });
     }
-    const ordem = await moverOrdemProducao(session.empresaId, id, parsed.data.colunaId, parsed.data.posicao);
+    const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+    const proto = request.headers.get("x-forwarded-proto") ?? "https";
+    const origin = host ? `${proto}://${host}` : undefined;
+    const ordem = await moverOrdemProducao(session.empresaId, id, parsed.data.colunaId, parsed.data.posicao, origin);
     return NextResponse.json(ordem);
   } catch (error) {
     const authResponse = authErrorResponse(error);

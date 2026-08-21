@@ -11,6 +11,7 @@ import {
 import type { OrcamentoInput } from "@/lib/validators/orcamento.schema";
 import type { UnidadeReferenciaServico } from "@/lib/pricing/types";
 import { formatCentavos } from "@/lib/utils";
+import { dispararAutomacao } from "@/server/services/whatsapp.service";
 
 type PapelSessao = "ADMIN" | "VENDEDOR" | "PRODUCAO" | "FINANCEIRO";
 
@@ -557,8 +558,12 @@ export async function atualizarStatusOrcamento(
   id: string,
   novoStatus: string,
   papel: "ADMIN" | "VENDEDOR" | "PRODUCAO" | "FINANCEIRO",
+  origin?: string,
 ) {
-  const orcamento = await prisma.orcamento.findFirst({ where: { id, empresaId } });
+  const orcamento = await prisma.orcamento.findFirst({
+    where: { id, empresaId },
+    include: { cliente: { select: { nome: true, telefone: true, celular: true } } },
+  });
   if (!orcamento) throw new Error("Orçamento não encontrado");
 
   const permitido = TRANSICOES[orcamento.status]?.includes(novoStatus);
@@ -579,13 +584,25 @@ export async function atualizarStatusOrcamento(
     }
   }
 
-  return prisma.orcamento.update({
+  const atualizado = await prisma.orcamento.update({
     where: { id },
     data: {
       status: novoStatus as never,
       aprovadoEm: novoStatus === "APROVADO" ? new Date() : orcamento.aprovadoEm,
     },
   });
+
+  if (novoStatus === "ENVIADO") {
+    const link = origin ? `${origin}/orcamento/${await gerarLinkPublico(empresaId, id)}` : "";
+    await dispararAutomacao(empresaId, "ORCAMENTO_ENVIADO", orcamento.cliente.celular || orcamento.cliente.telefone, {
+      cliente: orcamento.cliente.nome,
+      numero: String(orcamento.numero),
+      total: formatCentavos(orcamento.totalCentavos),
+      link,
+    });
+  }
+
+  return atualizado;
 }
 
 /**
@@ -751,13 +768,16 @@ export async function registrarVisualizacaoOrcamento(orcamentoId: string) {
 }
 
 export async function responderOrcamentoPublico(token: string, aprovado: boolean) {
-  const orcamento = await prisma.orcamento.findUnique({ where: { linkPublicoToken: token } });
+  const orcamento = await prisma.orcamento.findUnique({
+    where: { linkPublicoToken: token },
+    include: { cliente: { select: { nome: true, telefone: true, celular: true } } },
+  });
   if (!orcamento) throw new Error("Orçamento não encontrado");
   if (orcamento.status !== "ENVIADO") {
     throw new Error("Este orçamento não está mais aguardando aprovação");
   }
 
-  return prisma.orcamento.update({
+  const atualizado = await prisma.orcamento.update({
     where: { id: orcamento.id },
     data: {
       status: aprovado ? "APROVADO" : "REJEITADO",
@@ -765,4 +785,20 @@ export async function responderOrcamentoPublico(token: string, aprovado: boolean
       respondidoEm: new Date(),
     },
   });
+
+  if (aprovado) {
+    await dispararAutomacao(
+      orcamento.empresaId,
+      "ORCAMENTO_APROVADO",
+      orcamento.cliente.celular || orcamento.cliente.telefone,
+      {
+        cliente: orcamento.cliente.nome,
+        numero: String(orcamento.numero),
+        total: formatCentavos(orcamento.totalCentavos),
+        link: "",
+      },
+    );
+  }
+
+  return atualizado;
 }

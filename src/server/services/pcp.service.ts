@@ -1,5 +1,6 @@
 import { randomBytes } from "crypto";
 import { prisma } from "@/lib/prisma";
+import { dispararAutomacao } from "@/server/services/whatsapp.service";
 
 /**
  * Materiais com largura de bobina cadastrada usados pelos itens de um orçamento —
@@ -123,6 +124,7 @@ export async function moverOrdemProducao(
   ordemId: string,
   colunaId: string,
   posicao: number,
+  origin?: string,
 ) {
   const ordem = await prisma.ordemProducao.findFirst({ where: { id: ordemId, empresaId } });
   if (!ordem) throw new Error("Ordem de produção não encontrada");
@@ -132,14 +134,36 @@ export async function moverOrdemProducao(
   });
   if (!coluna) throw new Error("Coluna não encontrada");
 
-  return prisma.ordemProducao.update({
+  const vaiConcluirAgora = !ordem.concluidoEm && coluna.nome.toLowerCase().includes("entregue");
+
+  const atualizada = await prisma.ordemProducao.update({
     where: { id: ordemId },
     data: {
       colunaId,
       posicao,
-      concluidoEm: coluna.nome.toLowerCase().includes("entregue") ? new Date() : ordem.concluidoEm,
+      concluidoEm: vaiConcluirAgora ? new Date() : ordem.concluidoEm,
     },
   });
+
+  if (vaiConcluirAgora) {
+    const orcamento = await prisma.orcamento.findUnique({
+      where: { id: ordem.orcamentoId },
+      select: {
+        numero: true,
+        cliente: { select: { nome: true, telefone: true, celular: true } },
+      },
+    });
+    if (orcamento) {
+      const link = origin ? `${origin}/os/${await gerarLinkPublicoOrdemProducao(empresaId, ordemId)}` : "";
+      await dispararAutomacao(empresaId, "OP_CONCLUIDA", orcamento.cliente.celular || orcamento.cliente.telefone, {
+        cliente: orcamento.cliente.nome,
+        numero: String(orcamento.numero),
+        link,
+      });
+    }
+  }
+
+  return atualizada;
 }
 
 export function getOrdemProducao(empresaId: string, id: string) {
@@ -326,12 +350,12 @@ export function getOrdemProducaoPorTokenPublico(token: string) {
 }
 
 /** Muda a coluna de uma OP a partir do token público, sem exigir sessão de usuário. */
-export async function atualizarStatusPorTokenPublico(token: string, colunaId: string) {
+export async function atualizarStatusPorTokenPublico(token: string, colunaId: string, origin?: string) {
   const ordem = await prisma.ordemProducao.findUnique({ where: { linkPublicoToken: token } });
   if (!ordem) throw new Error("Ordem de produção não encontrada");
   // sempre entra no fim da coluna de destino, igual ao que o drag-and-drop do quadro faz
   const posicao = await prisma.ordemProducao.count({ where: { colunaId } });
-  return moverOrdemProducao(ordem.empresaId, ordem.id, colunaId, posicao);
+  return moverOrdemProducao(ordem.empresaId, ordem.id, colunaId, posicao, origin);
 }
 
 export async function atribuirResponsavel(empresaId: string, ordemId: string, funcionarioId: string) {

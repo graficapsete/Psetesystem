@@ -17,7 +17,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (!parsed.success) {
       return NextResponse.json({ error: "Status inválido" }, { status: 400 });
     }
-    const orcamento = await atualizarStatusOrcamento(session.empresaId, id, parsed.data.status, session.papel);
+    const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+    const proto = request.headers.get("x-forwarded-proto") ?? "https";
+    const origin = host ? `${proto}://${host}` : undefined;
+    const orcamento = await atualizarStatusOrcamento(session.empresaId, id, parsed.data.status, session.papel, origin);
     await registrarEvento({
       empresaId: session.empresaId,
       usuarioId: session.usuario.id,

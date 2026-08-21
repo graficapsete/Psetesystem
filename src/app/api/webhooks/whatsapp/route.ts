@@ -1,35 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 
 /**
- * Stub do webhook de WhatsApp — estrutura pronta para plugar um provedor
- * (Meta Cloud API, Twilio, Z-API etc.) mais tarde. Hoje só documenta o
- * formato esperado e responde 501, sem enviar/receber mensagens de verdade.
- *
- * Formato de payload esperado (mensagem recebida), a ser adaptado ao
- * provedor escolhido:
- * {
- *   "empresaId": "...",
- *   "telefone": "+55...",
- *   "conteudo": "texto da mensagem",
- *   "identificadorExterno": "id da conversa no provedor"
- * }
- *
- * Quando um provedor for integrado, este handler deve:
- * 1. Validar a assinatura/token do provedor.
- * 2. Encontrar ou criar a Conversa (canal=WHATSAPP, identificadorExterno).
- * 3. Criar a Mensagem (direcao=ENTRADA).
- * 4. Opcionalmente vincular a um Lead/Oportunidade existente pelo telefone.
+ * Rota antiga, mantida só para não quebrar quem já tinha essa URL salva em
+ * algum lugar. A integração real (Evolution API) usa uma URL por empresa,
+ * gerada automaticamente ao conectar em Configurações > WhatsApp:
+ * /api/webhooks/whatsapp/{token} — veja src/app/api/webhooks/whatsapp/[token]/route.ts.
  */
 export async function POST(_request: NextRequest) {
   return NextResponse.json(
     {
-      error: "Integração com WhatsApp ainda não configurada",
-      info: "Endpoint reservado para um provedor (Meta Cloud API, Twilio, Z-API...). Consulte o código-fonte para o formato de payload esperado.",
+      error: "URL de webhook desatualizada",
+      info: "Conecte o WhatsApp em Configurações > WhatsApp para gerar a URL correta (com token da empresa).",
     },
-    { status: 501 },
+    { status: 404 },
   );
 }
 
 export async function GET() {
-  return NextResponse.json({ status: "stub", integrado: false });
+  return NextResponse.json({ status: "url_desatualizada" });
 }

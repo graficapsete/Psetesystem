@@ -26,7 +26,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const colunaDestino = ordemAntes.board.colunas.find((c) => c.id === parsed.data.colunaId);
     if (!colunaDestino) return NextResponse.json({ error: "Etapa inválida" }, { status: 400 });
 
-    const ordem = await atualizarStatusPorTokenPublico(token, parsed.data.colunaId);
+    const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+    const proto = request.headers.get("x-forwarded-proto") ?? "https";
+    const origin = host ? `${proto}://${host}` : undefined;
+    const ordem = await atualizarStatusPorTokenPublico(token, parsed.data.colunaId, origin);
 
     await registrarEvento({
       empresaId: ordemAntes.empresaId,

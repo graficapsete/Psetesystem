@@ -63,6 +63,8 @@ model Empresa {
   entregas               Entrega[]
   configuracoesDocumento ConfiguracaoDocumentoPdf[]
   formasPagamento        FormaPagamento[]
+  conversas              Conversa[]
+  configWhatsApp         ConfiguracaoWhatsApp?
 }
 
 model Usuario {
@@ -166,6 +168,7 @@ model Cliente {
   orcamentos    Orcamento[]
   contasReceber ContaReceber[]
   leads         Lead[]
+  conversas     Conversa[]
 
   @@unique([empresaId, documento])
   @@index([empresaId])
@@ -959,6 +962,7 @@ model Lead {
   empresa       Empresa        @relation(fields: [empresaId], references: [id], onDelete: Cascade)
   cliente       Cliente?       @relation(fields: [clienteId], references: [id])
   oportunidades Oportunidade[]
+  conversas     Conversa[]
 
   @@index([empresaId])
 }
@@ -1009,18 +1013,31 @@ enum CanalConversa {
   MANUAL
 }
 
-// Estrutura pronta para plugar um provedor de WhatsApp depois
-// (Meta Cloud API, Twilio, Z-API etc.) — sem integração real ainda.
+/// Conversa com um contato — hoje só WhatsApp de verdade (via Evolution API),
+/// mas pode existir sem nenhum Lead/Oportunidade/Cliente vinculado ainda (ex.:
+/// número novo escrevendo pela primeira vez, antes de virar Lead).
 model Conversa {
   id                   String        @id @default(cuid())
+  empresaId            String
+  clienteId            String?
+  leadId               String?
   oportunidadeId       String?
   canal                CanalConversa
-  identificadorExterno String? // ex.: número de telefone / thread id do provedor
+  /// Telefone normalizado (só dígitos, com DDI) — usado para casar com Cliente/Lead e para exibir.
+  telefone             String?
+  identificadorExterno String? // ex.: JID do WhatsApp (5511999999999@s.whatsapp.net) / thread id do provedor
+  naoLidas             Int           @default(0)
   criadoEm             DateTime      @default(now())
+  atualizadaEm         DateTime      @updatedAt
 
+  empresa      Empresa       @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  cliente      Cliente?      @relation(fields: [clienteId], references: [id])
+  lead         Lead?         @relation(fields: [leadId], references: [id])
   oportunidade Oportunidade? @relation(fields: [oportunidadeId], references: [id])
   mensagens    Mensagem[]
 
+  @@index([empresaId, atualizadaEm])
+  @@index([empresaId, telefone])
   @@index([oportunidadeId])
 }
 
@@ -1034,10 +1051,60 @@ model Mensagem {
   conversaId  String
   direcao     DirecaoMensagem
   conteudo    String
+  autorNome   String? // nome de quem enviou (contato, no caso de ENTRADA) — informativo
   enviadaEm   DateTime        @default(now())
   statusEnvio String? // "ENVIADA" | "ENTREGUE" | "LIDA" | "FALHA"
 
   conversa Conversa @relation(fields: [conversaId], references: [id], onDelete: Cascade)
 
   @@index([conversaId])
+}
+
+/// Configuração de integração com WhatsApp (via Evolution API) + chatbot, 1:1 por empresa.
+model ConfiguracaoWhatsApp {
+  id              String   @id @default(cuid())
+  empresaId       String   @unique
+  evolutionApiUrl String?
+  evolutionApiKey String?
+  instanceName    String?
+  numeroConectado String?
+  /// "DESCONECTADO" | "CONECTANDO" | "CONECTADO"
+  status          String   @default("DESCONECTADO")
+  /// Token usado na URL do webhook de entrada para autenticar que a chamada é da instância certa desta empresa.
+  webhookToken    String   @unique @default(cuid())
+
+  chatbotAtivo             Boolean @default(false)
+  /// Formato "HH:MM" — fora desse intervalo, responde mensagemForaHorario em vez das regras normais.
+  horarioAtendimentoInicio String?
+  horarioAtendimentoFim    String?
+  mensagemForaHorario      String?
+  /// Enviada automaticamente na primeira mensagem de uma conversa nova (menu inicial, boas-vindas etc.).
+  mensagemBoasVindas       String?
+
+  automacaoOrcamentoEnviadoAtiva  Boolean @default(false)
+  automacaoOrcamentoEnviadoTexto  String?
+  automacaoOrcamentoAprovadoAtiva Boolean @default(false)
+  automacaoOrcamentoAprovadoTexto String?
+  automacaoOpConcluidaAtiva       Boolean @default(false)
+  automacaoOpConcluidaTexto       String?
+
+  atualizadoEm DateTime @updatedAt
+
+  empresa       Empresa                @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  regrasChatbot RegraChatbotWhatsApp[]
+}
+
+/// Regra de resposta automática por palavra-chave (contains, case-insensitive).
+/// palavraChave = "" funciona como fallback quando nenhuma outra regra bate.
+model RegraChatbotWhatsApp {
+  id             String  @id @default(cuid())
+  configuracaoId String
+  palavraChave   String
+  resposta       String
+  ordem          Int     @default(0)
+  ativo          Boolean @default(true)
+
+  configuracao ConfiguracaoWhatsApp @relation(fields: [configuracaoId], references: [id], onDelete: Cascade)
+
+  @@index([configuracaoId])
 }

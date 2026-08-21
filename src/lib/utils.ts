@@ -25,6 +25,13 @@ export function formatMinutos(totalMinutos: number): string {
   return `${horas}h ${resto}min`
 }
 
+/** Normaliza um telefone BR para só dígitos com DDI 55 — ex.: "(71) 99999-9999" -> "5571999999999". Retorna "" se não sobrar nenhum dígito. */
+export function normalizarTelefoneBR(telefone: string): string {
+  const digitos = telefone.replace(/\D/g, "")
+  if (!digitos) return ""
+  return digitos.startsWith("55") ? digitos : `55${digitos}`
+}
+
 /** Formata um tamanho em bytes como "1.2 MB". */
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`

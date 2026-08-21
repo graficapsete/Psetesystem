@@ -33,6 +33,8 @@ import {
   LayoutPanelTop,
   FileCog,
   Wallet2,
+  MessageCircle,
+  Smartphone,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { PapelUsuario } from "@/generated/prisma/enums";
@@ -163,6 +165,8 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/crm/pipeline", label: "Pipeline", icon: MessagesSquare, papeis: ["ADMIN", "VENDEDOR"] },
       { href: "/crm/leads", label: "Leads", icon: UserPlus, papeis: ["ADMIN", "VENDEDOR"] },
+      { href: "/crm/conversas", label: "Conversas", icon: MessageCircle, papeis: ["ADMIN", "VENDEDOR"] },
+      { href: "/crm/whatsapp", label: "WhatsApp", icon: Smartphone, papeis: ["ADMIN"] },
     ],
   },
   {
