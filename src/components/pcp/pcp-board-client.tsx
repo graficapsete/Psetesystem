@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { LayoutGrid, List, Eye } from "lucide-react";
+import { LayoutGrid, List, Eye, Layers } from "lucide-react";
 import { KanbanBoard } from "@/components/kanban/kanban-board";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -193,26 +193,34 @@ export function PcpBoardClient({ initialData }: { initialData: QuadroPCP }) {
             {visualizacao === "quadro" ? "Arraste os cards entre as colunas para atualizar o status" : "Todas as ordens de produção em uma lista"}
           </p>
         </div>
-        <div className="bg-muted flex shrink-0 items-center gap-0.5 rounded-lg p-0.5">
-          <Button
-            type="button"
-            variant={visualizacao === "quadro" ? "default" : "ghost"}
-            size="sm"
-            className="h-7 px-2.5"
-            onClick={() => setVisualizacao("quadro")}
-          >
-            <LayoutGrid className="size-3.5" />
-            Quadro
-          </Button>
-          <Button
-            type="button"
-            variant={visualizacao === "lista" ? "default" : "ghost"}
-            size="sm"
-            className="h-7 px-2.5"
-            onClick={() => setVisualizacao("lista")}
-          >
-            <List className="size-3.5" />
-            Lista
+        <div className="flex shrink-0 items-center gap-2">
+          <div className="bg-muted flex items-center gap-0.5 rounded-lg p-0.5">
+            <Button
+              type="button"
+              variant={visualizacao === "quadro" ? "default" : "ghost"}
+              size="sm"
+              className="h-7 px-2.5"
+              onClick={() => setVisualizacao("quadro")}
+            >
+              <LayoutGrid className="size-3.5" />
+              Quadro
+            </Button>
+            <Button
+              type="button"
+              variant={visualizacao === "lista" ? "default" : "ghost"}
+              size="sm"
+              className="h-7 px-2.5"
+              onClick={() => setVisualizacao("lista")}
+            >
+              <List className="size-3.5" />
+              Lista
+            </Button>
+          </div>
+          <Button type="button" variant="outline" size="sm" className="h-7 px-2.5" asChild>
+            <Link href="/pcp/bobinas">
+              <Layers className="size-3.5" />
+              Bobinas
+            </Link>
           </Button>
         </div>
       </div>

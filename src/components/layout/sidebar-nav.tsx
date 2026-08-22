@@ -44,6 +44,8 @@ export interface NavItem {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   papeis?: PapelUsuario[];
+  /** Sub-itens de uma aplicação auxiliar (ex.: Bobinas dentro de PCP) — exibidos indentados logo abaixo do item pai. */
+  subItens?: NavItem[];
 }
 
 export interface NavGroup {
@@ -62,8 +64,13 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/clientes", label: "Clientes", icon: Contact, papeis: ["ADMIN", "VENDEDOR"] },
       { href: "/orcamentos", label: "Orçamentos", icon: FileText, papeis: ["ADMIN", "VENDEDOR"] },
-      { href: "/pcp/quadro", label: "PCP", icon: Kanban, papeis: ["ADMIN", "PRODUCAO"] },
-      { href: "/pcp/bobinas", label: "Bobinas", icon: LayoutGrid, papeis: ["ADMIN", "PRODUCAO"] },
+      {
+        href: "/pcp/quadro",
+        label: "PCP",
+        icon: Kanban,
+        papeis: ["ADMIN", "PRODUCAO"],
+        subItens: [{ href: "/pcp/bobinas", label: "Bobinas", icon: LayoutGrid, papeis: ["ADMIN", "PRODUCAO"] }],
+      },
       { href: "/entregas", label: "Entregas", icon: PackageCheck, papeis: ["ADMIN", "PRODUCAO"] },
     ],
   },
@@ -243,22 +250,44 @@ export function SidebarNav({ papel, rail = false }: { papel: PapelUsuario; rail?
               items.map((item) => {
                 const active = ehAtivo(pathname, item.href);
                 const Icon = item.icon;
+                const subItens = (item.subItens ?? []).filter((sub) => !sub.papeis || sub.papeis.includes(papel));
                 return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    title={rail ? item.label : undefined}
-                    className={cn(
-                      "flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-colors",
-                      rail && "justify-center px-0",
-                      active
-                        ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-sm"
-                        : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground",
-                    )}
-                  >
-                    <Icon className="size-4 shrink-0" />
-                    {!rail && item.label}
-                  </Link>
+                  <div key={item.href} className="grid gap-1">
+                    <Link
+                      href={item.href}
+                      title={rail ? item.label : undefined}
+                      className={cn(
+                        "flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-colors",
+                        rail && "justify-center px-0",
+                        active
+                          ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-sm"
+                          : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground",
+                      )}
+                    >
+                      <Icon className="size-4 shrink-0" />
+                      {!rail && item.label}
+                    </Link>
+                    {!rail &&
+                      subItens.map((sub) => {
+                        const subAtivo = ehAtivo(pathname, sub.href);
+                        const SubIcon = sub.icon;
+                        return (
+                          <Link
+                            key={sub.href}
+                            href={sub.href}
+                            className={cn(
+                              "ml-4 flex items-center gap-2 rounded-xl border-l pl-3 py-1.5 text-sm font-medium transition-colors",
+                              subAtivo
+                                ? "border-sidebar-primary bg-sidebar-primary/10 text-sidebar-primary"
+                                : "border-sidebar-border/60 text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground",
+                            )}
+                          >
+                            <SubIcon className="size-3.5 shrink-0" />
+                            {sub.label}
+                          </Link>
+                        );
+                      })}
+                  </div>
                 );
               })}
           </div>

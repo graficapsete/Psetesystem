@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Download, AlertTriangle } from "lucide-react";
+import { Download, AlertTriangle, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -116,6 +116,10 @@ export function BobinasClient() {
   return (
     <div className="grid gap-4">
       <div>
+        <Link href="/pcp/quadro" className="text-muted-foreground hover:text-foreground mb-1 inline-flex items-center gap-1 text-sm">
+          <ArrowLeft className="size-3.5" />
+          Voltar para o PCP
+        </Link>
         <h1 className="text-2xl font-semibold">Organização de bobinas</h1>
         <p className="text-muted-foreground">
           Agrupe ordens de produção por material e veja como as peças se organizariam na bobina
