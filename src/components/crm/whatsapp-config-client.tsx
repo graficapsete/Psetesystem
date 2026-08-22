@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useForm } from "react-hook-form";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Plug, Plus, Trash2, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,7 @@ import {
   useAtualizarConfiguracaoWhatsApp,
   useConectarWhatsApp,
   useStatusWhatsApp,
+  useQrCodeWhatsApp,
   useAddRegraChatbot,
   useRemoveRegraChatbot,
   type ConfiguracaoWhatsAppDetalhe,
@@ -47,9 +49,12 @@ export function WhatsAppConfigClient({ initialData }: { initialData: Configuraca
 function ConexaoCard({ config }: { config: ConfiguracaoWhatsAppDetalhe }) {
   const atualizar = useAtualizarConfiguracaoWhatsApp();
   const conectar = useConectarWhatsApp();
+  const qc = useQueryClient();
   const [poll, setPoll] = useState(config.status !== "CONECTADO");
   const { data: status = config } = useStatusWhatsApp(poll);
-  const [qr, setQr] = useState<{ base64?: string; pairingCode?: string } | null>(null);
+  const [mostrarQr, setMostrarQr] = useState(false);
+  const { data: qrData } = useQrCodeWhatsApp(mostrarQr && status.status !== "CONECTADO");
+  const qr = qrData?.qr ?? null;
 
   const form = useForm<Pick<ConfiguracaoWhatsAppInput, "evolutionApiUrl" | "evolutionApiKey" | "instanceName">>({
     defaultValues: {
@@ -75,9 +80,10 @@ function ConexaoCard({ config }: { config: ConfiguracaoWhatsAppDetalhe }) {
   async function conectarAgora() {
     try {
       const resultado = await conectar.mutateAsync();
-      setQr(resultado.qr);
+      qc.setQueryData(["whatsapp-qrcode"], { qr: resultado.qr });
+      setMostrarQr(true);
       setPoll(true);
-      toast.success("Escaneie o QR code no WhatsApp do número que vai atender");
+      toast.success("Escaneie o QR code no WhatsApp do número que vai atender — ele se renova sozinho");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Erro ao conectar");
     }
@@ -90,7 +96,7 @@ function ConexaoCard({ config }: { config: ConfiguracaoWhatsAppDetalhe }) {
   }
 
   const conectado = status.status === "CONECTADO";
-  if (conectado && qr) setQr(null);
+  if (conectado && mostrarQr) setMostrarQr(false);
   if (conectado && poll) setPoll(false);
 
   return (

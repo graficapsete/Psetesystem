@@ -80,6 +80,19 @@ export async function conectarWhatsApp(empresaId: string, webhookUrl: string) {
   return qr.data;
 }
 
+/** Busca um QR code novo (o anterior expira em segundos) — chamado ao clicar em "Conectar" e depois via polling enquanto a tela aguarda o escaneamento. */
+export async function atualizarQrCode(empresaId: string) {
+  const config = await getConfiguracaoWhatsApp(empresaId);
+  const evolutionConfig = paraEvolutionConfig(config);
+  if (!evolutionConfig) {
+    throw new Error("Preencha a URL, a API key e o nome da instância antes de conectar.");
+  }
+
+  const qr = await obterQrCode(evolutionConfig);
+  if (!qr.success) throw new Error(qr.error ?? "Não foi possível obter o QR code da Evolution API");
+  return qr.data;
+}
+
 /** Consulta o status real na Evolution API e sincroniza no banco — chamado ao abrir a tela de configuração e via polling enquanto aguarda o escaneamento do QR code. */
 export async function atualizarStatusConexao(empresaId: string) {
   const config = await getConfiguracaoWhatsApp(empresaId);

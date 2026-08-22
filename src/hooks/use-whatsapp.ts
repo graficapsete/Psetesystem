@@ -100,6 +100,16 @@ export function useConectarWhatsApp() {
   });
 }
 
+/** QR code do WhatsApp expira em segundos — refaz a busca periodicamente enquanto a tela aguarda o escaneamento. */
+export function useQrCodeWhatsApp(enabled: boolean) {
+  return useQuery({
+    queryKey: ["whatsapp-qrcode"],
+    queryFn: () => fetchJson<{ qr: { base64?: string; pairingCode?: string } }>("/api/crm/whatsapp/qrcode"),
+    enabled,
+    refetchInterval: enabled ? 20000 : false,
+  });
+}
+
 export function useStatusWhatsApp(enabled: boolean) {
   const qc = useQueryClient();
   return useQuery({

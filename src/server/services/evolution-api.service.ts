@@ -88,11 +88,11 @@ export async function verificarStatusConexao(
 
   let numero: string | undefined;
   if (estado === "open") {
-    const info = await chamarEvolutionApi<Array<{ instance?: { owner?: string; profileName?: string } }>>(
+    const info = await chamarEvolutionApi<Array<{ ownerJid?: string; number?: string }>>(
       config,
       `/instance/fetchInstances?instanceName=${encodeURIComponent(config.instanceName)}`,
     );
-    const owner = info.data?.[0]?.instance?.owner;
+    const owner = info.data?.[0]?.ownerJid ?? info.data?.[0]?.number;
     numero = owner ? owner.replace(/\D/g, "") : undefined;
   }
 
@@ -107,9 +107,11 @@ export async function configurarWebhook(
   return chamarEvolutionApi(config, `/webhook/set/${encodeURIComponent(config.instanceName)}`, {
     method: "POST",
     body: JSON.stringify({
-      enabled: true,
-      url: webhookUrl,
-      events: ["MESSAGES_UPSERT", "CONNECTION_UPDATE"],
+      webhook: {
+        enabled: true,
+        url: webhookUrl,
+        events: ["MESSAGES_UPSERT", "CONNECTION_UPDATE"],
+      },
     }),
   });
 }
