@@ -8,9 +8,8 @@ import {
   getCustoFixoMensalTotal,
 } from "@/server/services/precificacao.service";
 import { listFormasPagamento } from "@/server/services/financeiro.service";
-import { getOrcamento } from "@/server/services/orcamentos.service";
+import { getOrcamento, orcamentoParaOrcamentoInput } from "@/server/services/orcamentos.service";
 import { NovoOrcamentoClient } from "@/components/orcamentos/novo-orcamento-client";
-import type { OrcamentoInput } from "@/lib/validators/orcamento.schema";
 
 export default async function EditarOrcamentoPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -33,52 +32,7 @@ export default async function EditarOrcamentoPage({ params }: { params: Promise<
   // Editável em qualquer status, exceto convertido (já virou OP + contas a receber/comissão).
   if (orcamento.status === "CONVERTIDO") redirect(`/orcamentos/${id}`);
 
-  const dadosIniciais: OrcamentoInput = {
-    clienteId: orcamento.clienteId,
-    vendedorId: orcamento.vendedorId,
-    atendenteId: orcamento.atendenteId ?? "",
-    enderecoEntregaId: orcamento.enderecoEntregaId ?? "",
-    validadeDias: orcamento.validadeDias,
-    observacoes: orcamento.observacoes ?? "",
-    observacoesProducao: orcamento.observacoesProducao ?? "",
-    observacoesFinanceiro: orcamento.observacoesFinanceiro ?? "",
-    trabalho: orcamento.trabalho ?? "",
-    logistica: orcamento.logistica ?? "",
-    campanha: orcamento.campanha ?? "",
-    formaPagamentoId: orcamento.formaPagamentoId ?? "",
-    formaPagamento: orcamento.formaPagamento ?? "",
-    condicoesPagamento: orcamento.condicoesPagamento ?? "",
-    tipoFaturamento: orcamento.tipoFaturamento ?? "",
-    margemLucro: orcamento.margemLucro,
-    impostoPercentual: orcamento.impostoPercentual,
-    comissaoPercentual: orcamento.comissaoPercentual,
-    overheadPercentual: orcamento.overheadPercentual,
-    tarifaFinanceiraPercentual: orcamento.tarifaFinanceiraPercentual,
-    descontoCentavos: orcamento.descontoCentavos,
-    itens: orcamento.itens.map((i) => ({
-      produtoTemplateId: i.produtoTemplateId ?? "",
-      descricao: i.descricao,
-      quantidade: i.quantidade,
-      largura: i.largura ?? undefined,
-      altura: i.altura ?? undefined,
-      custoManualCentavos: i.produtoTemplateId ? undefined : Math.round(i.custoMateriaisCentavos / i.quantidade),
-      precoManualCentavos: i.produtoTemplateId ? undefined : i.precoUnitarioCentavos,
-    })),
-    comissionados: orcamento.comissionados.map((c) => ({
-      funcionarioId: c.funcionarioId ?? "",
-      nomeExterno: c.nomeExterno ?? "",
-      tipo: c.tipo as "INTERNA" | "EXTERNA",
-      percentual: c.percentual,
-    })),
-    custosAdicionais: orcamento.custosAdicionais.map((c) => ({
-      tipo: c.tipo as "DIVERSO" | "HORA_HOMEM",
-      descricao: c.descricao,
-      horas: c.horas ?? undefined,
-      valorHoraCentavos: c.valorHoraCentavos ?? undefined,
-      valorCentavos: c.valorCentavos,
-      diluirNosItens: c.diluirNosItens,
-    })),
-  };
+  const dadosIniciais = orcamentoParaOrcamentoInput(orcamento);
 
   return (
     <NovoOrcamentoClient

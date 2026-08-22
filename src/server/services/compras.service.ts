@@ -56,11 +56,31 @@ export async function receberCompra(empresaId: string, compraId: string) {
     if (compra.status !== "PENDENTE") throw new Error("Esta compra já foi recebida ou cancelada");
 
     for (const item of compra.itens) {
-      const insumo = await tx.insumo.findUnique({ where: { id: item.insumoId }, select: { estoqueAtual: true } });
+      const insumo = await tx.insumo.findUnique({
+        where: { id: item.insumoId },
+        select: { estoqueAtual: true, custoUnitarioCentavos: true },
+      });
+      const custoMudou = insumo != null && item.valorUnitarioCentavos !== insumo.custoUnitarioCentavos;
+
       await tx.insumo.update({
         where: { id: item.insumoId },
-        data: { estoqueAtual: (insumo?.estoqueAtual ?? 0) + item.quantidade },
+        data: {
+          estoqueAtual: (insumo?.estoqueAtual ?? 0) + item.quantidade,
+          ...(custoMudou ? { custoUnitarioCentavos: item.valorUnitarioCentavos } : {}),
+        },
       });
+      if (custoMudou) {
+        await tx.insumoHistoricoCusto.create({
+          data: {
+            empresaId,
+            insumoId: item.insumoId,
+            custoUnitarioAnteriorCentavos: insumo.custoUnitarioCentavos,
+            custoUnitarioNovoCentavos: item.valorUnitarioCentavos,
+            origem: "COMPRA",
+            compraId: compra.id,
+          },
+        });
+      }
       await tx.estoqueMovimentacao.create({
         data: {
           empresaId,

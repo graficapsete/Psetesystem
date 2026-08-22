@@ -213,6 +213,33 @@ export function useConverterEmOrdemProducao(id: string) {
   });
 }
 
+export interface RecalcularOrcamentoResultado {
+  orcamento: OrcamentoDetalhe;
+  diff: {
+    itensAlteradosCount: number;
+    itensAlterados: {
+      descricao: string;
+      custoAntesCentavos: number;
+      custoDepoisCentavos: number;
+      precoAntesCentavos: number;
+      precoDepoisCentavos: number;
+    }[];
+    totalAntesCentavos: number;
+    totalDepoisCentavos: number;
+  };
+}
+
+export function useRecalcularOrcamento(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => fetchJson<RecalcularOrcamentoResultado>(`/api/orcamentos/${id}/recalcular`, { method: "POST" }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["orcamentos"] });
+      qc.invalidateQueries({ queryKey: ["orcamentos", id] });
+    },
+  });
+}
+
 export function useUploadOrcamentoArquivo(orcamentoId: string) {
   const qc = useQueryClient();
   return useMutation({

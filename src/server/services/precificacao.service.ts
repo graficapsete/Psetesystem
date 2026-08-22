@@ -16,7 +16,19 @@ import type {
 // ============ INSUMOS ============
 
 export function listInsumos(empresaId: string) {
-  return prisma.insumo.findMany({ where: { empresaId }, orderBy: { nome: "asc" } });
+  return prisma.insumo.findMany({
+    where: { empresaId },
+    include: { historicoCustos: { orderBy: { criadoEm: "desc" }, take: 1, select: { criadoEm: true } } },
+    orderBy: { nome: "asc" },
+  });
+}
+
+export function listHistoricoCustoInsumo(empresaId: string, insumoId: string, take = 10) {
+  return prisma.insumoHistoricoCusto.findMany({
+    where: { empresaId, insumoId },
+    orderBy: { criadoEm: "desc" },
+    take,
+  });
 }
 
 export function createInsumo(empresaId: string, data: InsumoInput) {
@@ -35,17 +47,35 @@ export function createInsumo(empresaId: string, data: InsumoInput) {
 }
 
 export function updateInsumo(empresaId: string, id: string, data: InsumoInput) {
-  return prisma.insumo.update({
-    where: { id, empresaId },
-    data: {
-      nome: data.nome,
-      unidadeMedida: data.unidadeMedida,
-      custoUnitarioCentavos: data.custoUnitarioCentavos,
-      percentualPerda: data.percentualPerda,
-      estoqueAtual: data.estoqueAtual ?? null,
-      estoqueMinimo: data.estoqueMinimo ?? null,
-      larguraBobinaMetros: data.larguraBobinaMetros ?? null,
-    },
+  return prisma.$transaction(async (tx) => {
+    const atual = await tx.insumo.findFirst({ where: { id, empresaId }, select: { custoUnitarioCentavos: true } });
+    if (!atual) throw new Error("Material não encontrado");
+
+    const insumo = await tx.insumo.update({
+      where: { id, empresaId },
+      data: {
+        nome: data.nome,
+        unidadeMedida: data.unidadeMedida,
+        custoUnitarioCentavos: data.custoUnitarioCentavos,
+        percentualPerda: data.percentualPerda,
+        estoqueAtual: data.estoqueAtual ?? null,
+        estoqueMinimo: data.estoqueMinimo ?? null,
+        larguraBobinaMetros: data.larguraBobinaMetros ?? null,
+      },
+    });
+
+    if (data.custoUnitarioCentavos !== atual.custoUnitarioCentavos) {
+      await tx.insumoHistoricoCusto.create({
+        data: {
+          empresaId,
+          insumoId: id,
+          custoUnitarioAnteriorCentavos: atual.custoUnitarioCentavos,
+          custoUnitarioNovoCentavos: data.custoUnitarioCentavos,
+          origem: "MANUAL",
+        },
+      });
+    }
+    return insumo;
   });
 }
 

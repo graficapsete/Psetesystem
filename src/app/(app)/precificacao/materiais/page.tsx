@@ -9,5 +9,12 @@ export default async function MateriaisPage() {
   if (session.papel !== "ADMIN") redirect("/dashboard");
 
   const insumos = await listInsumos(session.empresaId);
-  return <MateriaisClient initialData={insumos} />;
+  return (
+    <MateriaisClient
+      initialData={insumos.map((i) => ({
+        ...i,
+        historicoCustos: i.historicoCustos.map((h) => ({ criadoEm: h.criadoEm.toISOString() })),
+      }))}
+    />
+  );
 }

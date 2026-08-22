@@ -6,6 +6,8 @@ import { useSearchParams } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
+import { formatDistanceToNow } from "date-fns";
+import { ptBR } from "date-fns/locale";
 import { Plus, Pencil, Library } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,11 +24,13 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { insumoSchema, type InsumoInput } from "@/lib/validators/precificacao.schema";
-import { insumosApi, type Insumo } from "@/hooks/use-precificacao";
+import { insumosApi, useInsumoHistoricoCusto, type Insumo } from "@/hooks/use-precificacao";
 import { CurrencyInput, PercentInput } from "@/components/precificacao/currency-input";
 import { BibliotecaDialog } from "@/components/precificacao/biblioteca-dialog";
 import { BIBLIOTECA_MATERIAIS, type BibliotecaInsumo } from "@/lib/biblioteca-catalogo";
 import { formatCentavos, formatPercentual } from "@/lib/utils";
+
+const ORIGEM_LABEL: Record<string, string> = { MANUAL: "Manual", COMPRA: "Compra" };
 
 const UNIDADES = ["M2", "ML", "UNIDADE", "KG", "L"];
 
@@ -124,7 +128,18 @@ export function MateriaisClient({ initialData }: { initialData: Insumo[] }) {
             <TableRow key={insumo.id}>
               <TableCell className="font-medium">{insumo.nome}</TableCell>
               <TableCell>{insumo.unidadeMedida}</TableCell>
-              <TableCell>{formatCentavos(insumo.custoUnitarioCentavos)}</TableCell>
+              <TableCell>
+                {formatCentavos(insumo.custoUnitarioCentavos)}
+                {insumo.historicoCustos && insumo.historicoCustos.length > 0 && (
+                  <div className="text-muted-foreground text-xs">
+                    atualizado{" "}
+                    {formatDistanceToNow(new Date(insumo.historicoCustos[0].criadoEm), {
+                      locale: ptBR,
+                      addSuffix: true,
+                    })}
+                  </div>
+                )}
+              </TableCell>
               <TableCell>{formatPercentual(insumo.percentualPerda)}</TableCell>
               <TableCell>
                 {insumo.estoqueAtual != null ? (
@@ -180,6 +195,7 @@ function InsumoFormDialog({ trigger, insumo }: { trigger: React.ReactNode; insum
   const criar = insumosApi.useCreate();
   const atualizar = insumosApi.useUpdate(insumo?.id ?? "");
   const salvando = criar.isPending || atualizar.isPending;
+  const { data: historico = [] } = useInsumoHistoricoCusto(insumo?.id ?? "", open && !!insumo);
 
   const form = useForm<InsumoInput>({
     resolver: zodResolver(insumoSchema),
@@ -365,6 +381,26 @@ function InsumoFormDialog({ trigger, insumo }: { trigger: React.ReactNode; insum
                   </FormItem>
                 )}
               />
+            )}
+            {insumo && historico.length > 0 && (
+              <div className="grid gap-2">
+                <span className="text-sm font-medium">Histórico de custo</span>
+                <div className="grid gap-1.5">
+                  {historico.map((h) => (
+                    <div key={h.id} className="flex items-center justify-between rounded-md border p-2 text-sm">
+                      <div className="flex items-center gap-2">
+                        <Badge variant="outline">{ORIGEM_LABEL[h.origem] ?? h.origem}</Badge>
+                        <span>
+                          {formatCentavos(h.custoUnitarioAnteriorCentavos)} → {formatCentavos(h.custoUnitarioNovoCentavos)}
+                        </span>
+                      </div>
+                      <span className="text-muted-foreground text-xs">
+                        {formatDistanceToNow(new Date(h.criadoEm), { locale: ptBR, addSuffix: true })}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
             )}
             <DialogFooter>
               <Button type="submit" disabled={salvando}>

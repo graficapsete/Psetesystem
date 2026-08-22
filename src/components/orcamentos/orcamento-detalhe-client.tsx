@@ -15,6 +15,7 @@ import {
   Image as ImageIcon,
   FileText,
   File as FileIcon,
+  RefreshCw,
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -27,6 +28,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import {
   useAtualizarStatusOrcamento,
   useConverterEmOrdemProducao,
+  useRecalcularOrcamento,
   useOrcamento,
   useUploadOrcamentoArquivo,
   useDeletarOrcamentoArquivo,
@@ -132,6 +134,7 @@ export function OrcamentoDetalheClient({
   const { data: orcamento = inicial } = useOrcamento(inicial.id);
   const atualizarStatus = useAtualizarStatusOrcamento(orcamento.id);
   const converter = useConverterEmOrdemProducao(orcamento.id);
+  const recalcular = useRecalcularOrcamento(orcamento.id);
   const router = useRouter();
   const [gerandoLink, setGerandoLink] = useState(false);
   const [gerandoWhatsApp, setGerandoWhatsApp] = useState(false);
@@ -194,6 +197,21 @@ export function OrcamentoDetalheClient({
       const op = await converter.mutateAsync();
       toast.success(`Ordem de Produção #${op.numero} criada`);
       router.refresh();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro inesperado");
+    }
+  }
+
+  async function handleRecalcular() {
+    try {
+      const { diff } = await recalcular.mutateAsync();
+      if (diff.itensAlteradosCount === 0) {
+        toast.success("Nenhum custo mudou — orçamento já está atualizado.");
+      } else {
+        toast.success(
+          `${diff.itensAlteradosCount} item(ns) recalculado(s) — total de ${formatCentavos(diff.totalAntesCentavos)} para ${formatCentavos(diff.totalDepoisCentavos)}`,
+        );
+      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Erro inesperado");
     }
@@ -331,6 +349,12 @@ export function OrcamentoDetalheClient({
             {orcamento.status !== "CONVERTIDO" && (
               <Button variant="outline" asChild>
                 <Link href={`/orcamentos/${orcamento.id}/editar`}>Editar</Link>
+              </Button>
+            )}
+            {orcamento.status === "RASCUNHO" && (
+              <Button variant="outline" disabled={recalcular.isPending} onClick={handleRecalcular}>
+                <RefreshCw className="size-4" />
+                {recalcular.isPending ? "Recalculando..." : "Recalcular com custos atuais"}
               </Button>
             )}
             {orcamento.status === "RASCUNHO" && (

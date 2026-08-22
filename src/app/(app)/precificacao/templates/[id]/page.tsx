@@ -26,7 +26,7 @@ export default async function TemplateDetalhePage({ params }: { params: Promise<
   return (
     <TemplateDetalheClient
       template={template}
-      insumosDisponiveis={insumos.filter((i) => i.ativo)}
+      insumosDisponiveis={insumos.filter((i) => i.ativo).map(({ historicoCustos, ...rest }) => rest)}
       servicosDisponiveis={servicos.filter((s) => s.ativo)}
       config={config}
     />

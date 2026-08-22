@@ -58,6 +58,7 @@ model Empresa {
   oportunidades          Oportunidade[]
   compras                Compra[]
   estoqueMovimentacoes   EstoqueMovimentacao[]
+  insumoHistoricosCusto  InsumoHistoricoCusto[]
   auditLogs              AuditLog[]
   notasFiscais           NotaFiscal[]
   entregas               Entrega[]
@@ -221,12 +222,35 @@ model Insumo {
   ativo                 Boolean  @default(true)
   criadoEm              DateTime @default(now())
 
-  empresa       Empresa               @relation(fields: [empresaId], references: [id], onDelete: Cascade)
-  composicoes   ComposicaoInsumo[]
-  movimentacoes EstoqueMovimentacao[]
-  itensCompra   ItemCompra[]
+  empresa         Empresa                @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  composicoes     ComposicaoInsumo[]
+  movimentacoes   EstoqueMovimentacao[]
+  itensCompra     ItemCompra[]
+  historicoCustos InsumoHistoricoCusto[]
 
   @@index([empresaId])
+}
+
+/// Histórico de mudanças no custo unitário de um Insumo — origem "MANUAL" (edição
+/// direta em Materiais) ou "COMPRA" (preço pago em uma Compra recebida, que também
+/// atualiza Insumo.custoUnitarioCentavos automaticamente). Alimenta o indicador
+/// "custo atualizado há X dias" e a lista compacta de histórico na tela de Materiais.
+model InsumoHistoricoCusto {
+  id                            String   @id @default(cuid())
+  empresaId                     String
+  insumoId                      String
+  custoUnitarioAnteriorCentavos Int
+  custoUnitarioNovoCentavos     Int
+  origem                        String // "MANUAL" | "COMPRA"
+  compraId                      String?
+  criadoEm                      DateTime @default(now())
+
+  empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  insumo  Insumo  @relation(fields: [insumoId], references: [id])
+  compra  Compra? @relation(fields: [compraId], references: [id], onDelete: SetNull)
+
+  @@index([empresaId, insumoId, criadoEm])
+  @@index([compraId])
 }
 
 enum TipoMovimentacaoEstoque {
@@ -268,9 +292,10 @@ model Compra {
   criadoEm           DateTime     @default(now())
   recebidaEm         DateTime?
 
-  empresa    Empresa      @relation(fields: [empresaId], references: [id], onDelete: Cascade)
-  fornecedor Fornecedor   @relation(fields: [fornecedorId], references: [id])
-  itens      ItemCompra[]
+  empresa               Empresa                @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  fornecedor            Fornecedor             @relation(fields: [fornecedorId], references: [id])
+  itens                 ItemCompra[]
+  historicosCustoInsumo InsumoHistoricoCusto[]
 
   @@unique([empresaId, numero])
   @@index([empresaId, status])

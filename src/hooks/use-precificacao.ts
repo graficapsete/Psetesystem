@@ -23,6 +23,16 @@ export interface Insumo {
   estoqueMinimo: number | null;
   larguraBobinaMetros: number | null;
   ativo: boolean;
+  historicoCustos?: { criadoEm: string }[];
+}
+
+export interface InsumoHistoricoCustoItem {
+  id: string;
+  custoUnitarioAnteriorCentavos: number;
+  custoUnitarioNovoCentavos: number;
+  origem: string;
+  compraId: string | null;
+  criadoEm: string;
 }
 
 export interface Maquina {
@@ -156,6 +166,14 @@ function crud<TItem, TInput>(base: string, key: string) {
 }
 
 export const insumosApi = crud<Insumo, InsumoInput>("/api/precificacao/materiais", "insumos");
+
+export function useInsumoHistoricoCusto(insumoId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["insumos", insumoId, "historico-custo"],
+    queryFn: () => fetchJson<InsumoHistoricoCustoItem[]>(`/api/precificacao/materiais/${insumoId}/historico-custo`),
+    enabled: enabled && !!insumoId,
+  });
+}
 export const maquinasApi = crud<Maquina, MaquinaInput>("/api/precificacao/maquinas", "maquinas");
 export const custosFixosApi = crud<CustoFixo, CustoFixoInput>("/api/precificacao/custos-fixos", "custos-fixos");
 export const servicosApi = crud<Servico, ServicoInput>("/api/precificacao/servicos", "servicos");

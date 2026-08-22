@@ -83,7 +83,10 @@ export function getOrcamento(empresaId: string, id: string) {
       atendente: { select: { id: true, nome: true } },
       enderecoEntrega: true,
       formaPagamentoRef: { select: { id: true, nome: true } },
-      itens: { include: { produtoTemplate: { select: { nome: true, unidadeBase: true } } } },
+      // orderBy explícito: precisamos casar item a item entre duas consultas
+      // separadas (antes/depois) ao recalcular com custos atuais — os IDs são
+      // cuid v1 (ordenável por criação), então isso garante a mesma ordem nas duas.
+      itens: { orderBy: { id: "asc" }, include: { produtoTemplate: { select: { nome: true, unidadeBase: true } } } },
       comissionados: { include: { funcionario: { select: { id: true, nome: true } } } },
       custosAdicionais: { orderBy: { criadoEm: "asc" } },
       arquivos: { orderBy: { criadoEm: "desc" }, include: { enviadoPor: { select: { id: true, nome: true } } } },
@@ -93,6 +96,105 @@ export function getOrcamento(empresaId: string, id: string) {
       eventos: { orderBy: { criadoEm: "desc" }, take: 1 },
     },
   });
+}
+
+/**
+ * Reconstrói o `OrcamentoInput` (formato do formulário) a partir de um orçamento
+ * salvo — mesma lógica usada para pré-preencher a tela de edição. Para itens de
+ * venda direta (sem template), recupera custoManualCentavos/precoManualCentavos
+ * a partir dos campos já computados: é determinístico porque
+ * `calcularItemVendaDireta` grava custoManual direto em custoMateriaisCentavos e
+ * precoManual direto em precoUnitarioCentavos, então o round-trip não perde nada.
+ */
+export function orcamentoParaOrcamentoInput(orcamento: NonNullable<Awaited<ReturnType<typeof getOrcamento>>>): OrcamentoInput {
+  return {
+    clienteId: orcamento.clienteId,
+    vendedorId: orcamento.vendedorId,
+    atendenteId: orcamento.atendenteId ?? "",
+    enderecoEntregaId: orcamento.enderecoEntregaId ?? "",
+    validadeDias: orcamento.validadeDias,
+    observacoes: orcamento.observacoes ?? "",
+    observacoesProducao: orcamento.observacoesProducao ?? "",
+    observacoesFinanceiro: orcamento.observacoesFinanceiro ?? "",
+    trabalho: orcamento.trabalho ?? "",
+    logistica: orcamento.logistica ?? "",
+    campanha: orcamento.campanha ?? "",
+    formaPagamentoId: orcamento.formaPagamentoId ?? "",
+    formaPagamento: orcamento.formaPagamento ?? "",
+    condicoesPagamento: orcamento.condicoesPagamento ?? "",
+    tipoFaturamento: orcamento.tipoFaturamento ?? "",
+    margemLucro: orcamento.margemLucro,
+    impostoPercentual: orcamento.impostoPercentual,
+    comissaoPercentual: orcamento.comissaoPercentual,
+    overheadPercentual: orcamento.overheadPercentual,
+    tarifaFinanceiraPercentual: orcamento.tarifaFinanceiraPercentual,
+    descontoCentavos: orcamento.descontoCentavos,
+    itens: orcamento.itens.map((i) => ({
+      produtoTemplateId: i.produtoTemplateId ?? "",
+      descricao: i.descricao,
+      quantidade: i.quantidade,
+      largura: i.largura ?? undefined,
+      altura: i.altura ?? undefined,
+      custoManualCentavos: i.produtoTemplateId ? undefined : Math.round(i.custoMateriaisCentavos / i.quantidade),
+      precoManualCentavos: i.produtoTemplateId ? undefined : i.precoUnitarioCentavos,
+    })),
+    comissionados: orcamento.comissionados.map((c) => ({
+      funcionarioId: c.funcionarioId ?? "",
+      nomeExterno: c.nomeExterno ?? "",
+      tipo: c.tipo as "INTERNA" | "EXTERNA",
+      percentual: c.percentual,
+    })),
+    custosAdicionais: orcamento.custosAdicionais.map((c) => ({
+      tipo: c.tipo as "DIVERSO" | "HORA_HOMEM",
+      descricao: c.descricao,
+      horas: c.horas ?? undefined,
+      valorHoraCentavos: c.valorHoraCentavos ?? undefined,
+      valorCentavos: c.valorCentavos,
+      diluirNosItens: c.diluirNosItens,
+    })),
+  };
+}
+
+/**
+ * Recalcula um orçamento em rascunho com os custos atuais de insumo/máquina —
+ * mesma margem/imposto/comissão/desconto configurados, sem tocar em itens de
+ * venda direta (não têm fonte viva de custo pra atualizar). Reaproveita
+ * `updateOrcamento` inteiro (piso de preço, diluição, comissionados, faixas de
+ * preço) em vez de duplicar a lógica de cálculo.
+ */
+export async function recalcularOrcamento(empresaId: string, id: string, papel: PapelSessao) {
+  const antes = await getOrcamento(empresaId, id);
+  if (!antes) throw new Error("Orçamento não encontrado");
+  if (antes.status !== "RASCUNHO") {
+    throw new Error("Só é possível recalcular orçamentos em rascunho.");
+  }
+
+  const input = orcamentoParaOrcamentoInput(antes);
+  const depois = await updateOrcamento(empresaId, id, input, papel);
+
+  const itensAlterados =
+    antes.itens.length === depois.itens.length
+      ? depois.itens
+          .map((atual, i) => ({ atual, anterior: antes.itens[i] }))
+          .filter(({ atual, anterior }) => atual.custoTotalCentavos !== anterior.custoTotalCentavos)
+          .map(({ atual, anterior }) => ({
+            descricao: atual.descricao,
+            custoAntesCentavos: anterior.custoTotalCentavos,
+            custoDepoisCentavos: atual.custoTotalCentavos,
+            precoAntesCentavos: anterior.precoTotalCentavos,
+            precoDepoisCentavos: atual.precoTotalCentavos,
+          }))
+      : [];
+
+  return {
+    orcamento: depois,
+    diff: {
+      itensAlteradosCount: itensAlterados.length,
+      itensAlterados,
+      totalAntesCentavos: antes.totalCentavos,
+      totalDepoisCentavos: depois.totalCentavos,
+    },
+  };
 }
 
 async function proximoNumeroOrcamento(empresaId: string): Promise<number> {
@@ -455,7 +557,7 @@ export async function updateOrcamento(empresaId: string, id: string, data: Orcam
 
     return tx.orcamento.findUniqueOrThrow({
       where: { id },
-      include: { itens: true, comissionados: true, custosAdicionais: true },
+      include: { itens: { orderBy: { id: "asc" } }, comissionados: true, custosAdicionais: true },
     });
   });
 }
