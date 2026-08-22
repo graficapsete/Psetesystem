@@ -13,6 +13,7 @@ export interface OrdemProducaoItem {
   orcamento: {
     totalCentavos: number;
     cliente: { nome: string };
+    formaPagamento: string | null;
     itens: { produtoTemplate: { nome: string; categoria: string | null } | null }[];
   };
   responsaveis: { funcionario: { id: string; nome: string } }[];

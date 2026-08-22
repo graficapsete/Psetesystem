@@ -35,6 +35,7 @@ import {
   Wallet2,
   MessageCircle,
   Smartphone,
+  ListChecks,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { PapelUsuario } from "@/generated/prisma/enums";
@@ -69,7 +70,10 @@ export const NAV_GROUPS: NavGroup[] = [
         label: "PCP",
         icon: Kanban,
         papeis: ["ADMIN", "PRODUCAO"],
-        subItens: [{ href: "/pcp/bobinas", label: "Bobinas", icon: LayoutGrid, papeis: ["ADMIN", "PRODUCAO"] }],
+        subItens: [
+          { href: "/pcp/ordens", label: "OS", icon: ListChecks, papeis: ["ADMIN", "PRODUCAO"] },
+          { href: "/pcp/bobinas", label: "Bobinas", icon: LayoutGrid, papeis: ["ADMIN", "PRODUCAO"] },
+        ],
       },
       { href: "/entregas", label: "Entregas", icon: PackageCheck, papeis: ["ADMIN", "PRODUCAO"] },
     ],

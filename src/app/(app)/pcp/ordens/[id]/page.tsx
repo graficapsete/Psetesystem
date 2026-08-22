@@ -26,6 +26,7 @@ export default async function OrdemProducaoPage({ params }: { params: Promise<{ 
         id: ordem.id,
         numero: ordem.numero,
         colunaId: ordem.colunaId,
+        colunas: ordem.board.colunas.map((c) => ({ id: c.id, nome: c.nome, cor: c.cor, ordem: c.ordem })),
         prioridade: ordem.prioridade,
         prazoEntrega: ordem.prazoEntrega ? ordem.prazoEntrega.toISOString() : null,
         observacoes: ordem.observacoes,
@@ -35,6 +36,7 @@ export default async function OrdemProducaoPage({ params }: { params: Promise<{ 
           numero: ordem.orcamento.numero,
           totalCentavos: ordem.orcamento.totalCentavos,
           cliente: ordem.orcamento.cliente,
+          formaPagamento: ordem.orcamento.formaPagamentoRef?.nome ?? ordem.orcamento.formaPagamento ?? null,
           itens: ordem.orcamento.itens.map((i) => ({
             id: i.id,
             descricao: i.descricao,

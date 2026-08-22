@@ -28,10 +28,18 @@ export interface ArquivoArteItem {
   enviadoPor: { id: string; nome: string } | null;
 }
 
+export interface EtapaColunaItem {
+  id: string;
+  nome: string;
+  cor: string | null;
+  ordem: number;
+}
+
 export interface OrdemProducaoDetalhe {
   id: string;
   numero: number;
   colunaId: string;
+  colunas: EtapaColunaItem[];
   prioridade: string;
   prazoEntrega: string | null;
   observacoes: string | null;
@@ -41,6 +49,7 @@ export interface OrdemProducaoDetalhe {
     numero: number;
     totalCentavos: number;
     cliente: { nome: string; telefone: string | null };
+    formaPagamento: string | null;
     itens: { id: string; descricao: string; quantidade: number }[];
   };
   etapas: EtapaItem[];

@@ -24,7 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { formatCentavos, formatMinutos, formatBytes, formatPercentual } from "@/lib/utils";
+import { formatCentavos, formatMinutos, formatBytes, formatPercentual, cn } from "@/lib/utils";
 import {
   useOrdemProducao,
   useCriarEtapa,
@@ -77,6 +77,38 @@ function IconeArquivo({ mimeType }: { mimeType: string }) {
   if (mimeType.startsWith("image/")) return <ImageIcon className="text-muted-foreground size-4" />;
   if (mimeType === "application/pdf") return <FileText className="text-muted-foreground size-4" />;
   return <FileIcon className="text-muted-foreground size-4" />;
+}
+
+/** Trilha visual com todas as colunas do quadro PCP, destacando em qual delas a OS está agora. */
+function EtapaStepper({ colunas, colunaAtualId }: { colunas: OrdemProducaoDetalhe["colunas"]; colunaAtualId: string }) {
+  const ordenadas = [...colunas].sort((a, b) => a.ordem - b.ordem);
+  const indiceAtual = ordenadas.findIndex((c) => c.id === colunaAtualId);
+
+  return (
+    <div className="flex items-center overflow-x-auto pb-1">
+      {ordenadas.map((coluna, i) => {
+        const concluida = indiceAtual >= 0 && i < indiceAtual;
+        const atual = coluna.id === colunaAtualId;
+        return (
+          <div key={coluna.id} className="flex shrink-0 items-center">
+            <div
+              className={cn(
+                "rounded-full border px-3 py-1 text-xs font-medium whitespace-nowrap transition-colors",
+                atual && "bg-primary text-primary-foreground border-primary shadow-sm",
+                concluida && !atual && "bg-muted text-muted-foreground border-transparent",
+                !concluida && !atual && "text-muted-foreground border-dashed",
+              )}
+            >
+              {coluna.nome}
+            </div>
+            {i < ordenadas.length - 1 && (
+              <div className={cn("mx-1 h-px w-6 shrink-0", concluida ? "bg-muted-foreground/40" : "bg-border")} />
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 export function OrdemProducaoDetalheClient({
@@ -175,9 +207,9 @@ export function OrdemProducaoDetalheClient({
     <div className="grid gap-4">
       <div>
         <Button variant="ghost" size="sm" asChild className="mb-2 -ml-2">
-          <Link href="/pcp/quadro">
+          <Link href="/pcp/ordens">
             <ArrowLeft className="size-3.5" />
-            Voltar ao quadro
+            Voltar para OS
           </Link>
         </Button>
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -190,6 +222,7 @@ export function OrdemProducaoDetalheClient({
             <p className="text-muted-foreground">
               {ordem.orcamento.cliente.nome} · Orçamento #{ordem.orcamento.numero} ·{" "}
               {formatCentavos(ordem.orcamento.totalCentavos)}
+              {ordem.orcamento.formaPagamento && <> · {ordem.orcamento.formaPagamento}</>}
               {ordem.prazoEntrega && (
                 <> · Prazo {new Date(ordem.prazoEntrega).toLocaleDateString("pt-BR")}</>
               )}
@@ -224,6 +257,8 @@ export function OrdemProducaoDetalheClient({
           </div>
         </div>
       </div>
+
+      <EtapaStepper colunas={ordem.colunas} colunaAtualId={ordem.colunaId} />
 
       <Card>
         <CardHeader>

@@ -36,6 +36,7 @@ export async function getQuadroPCP(empresaId: string) {
           orcamento: {
             include: {
               cliente: { select: { nome: true } },
+              formaPagamentoRef: { select: { nome: true } },
               itens: { include: { produtoTemplate: { select: { nome: true, categoria: true } } } },
             },
           },
@@ -170,9 +171,12 @@ export function getOrdemProducao(empresaId: string, id: string) {
   return prisma.ordemProducao.findFirst({
     where: { id, empresaId },
     include: {
+      coluna: { select: { id: true, nome: true, cor: true } },
+      board: { select: { colunas: { orderBy: { ordem: "asc" }, select: { id: true, nome: true, cor: true, ordem: true } } } },
       orcamento: {
         include: {
           cliente: { select: { nome: true, telefone: true } },
+          formaPagamentoRef: { select: { nome: true } },
           itens: {
             include: {
               produtoTemplate: {

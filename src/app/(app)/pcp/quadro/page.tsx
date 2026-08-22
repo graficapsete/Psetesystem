@@ -35,6 +35,7 @@ export default async function QuadroPCPPage() {
           orcamento: {
             totalCentavos: o.orcamento.totalCentavos,
             cliente: { nome: o.orcamento.cliente.nome },
+            formaPagamento: o.orcamento.formaPagamentoRef?.nome ?? o.orcamento.formaPagamento ?? null,
             itens: o.orcamento.itens.map((i) => ({
               produtoTemplate: i.produtoTemplate
                 ? { nome: i.produtoTemplate.nome, categoria: i.produtoTemplate.categoria }
