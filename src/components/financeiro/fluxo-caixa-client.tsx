@@ -5,15 +5,25 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useFluxoCaixa, type ResumoFluxoCaixa } from "@/hooks/use-financeiro";
 import { formatCentavos } from "@/lib/utils";
+import { useSugerirResumoFinanceiro } from "@/hooks/use-ia";
+import { ResumoIaDialog } from "@/components/ia/resumo-ia-dialog";
 
 export function FluxoCaixaClient({ initialData }: { initialData: ResumoFluxoCaixa }) {
   const { data: resumo = initialData } = useFluxoCaixa();
+  const sugerirResumo = useSugerirResumoFinanceiro();
 
   return (
     <div className="grid gap-4">
-      <div>
-        <h1 className="text-2xl font-semibold">Fluxo de Caixa</h1>
-        <p className="text-muted-foreground">Entradas e saídas geradas pela baixa de contas</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold">Fluxo de Caixa</h1>
+          <p className="text-muted-foreground">Entradas e saídas geradas pela baixa de contas</p>
+        </div>
+        <ResumoIaDialog
+          titulo="Resumo do período com IA"
+          descricao="Análise do fluxo de caixa e das contas a pagar/receber atuais — só leitura, nada é alterado."
+          onGerar={() => sugerirResumo.mutateAsync({})}
+        />
       </div>
 
       <div className="grid grid-cols-3 gap-4">

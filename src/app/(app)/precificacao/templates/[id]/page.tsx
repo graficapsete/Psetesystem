@@ -25,7 +25,10 @@ export default async function TemplateDetalhePage({ params }: { params: Promise<
 
   return (
     <TemplateDetalheClient
-      template={template}
+      template={{
+        ...template,
+        precoMercadoAtualizadoEm: template.precoMercadoAtualizadoEm?.toISOString() ?? null,
+      }}
       insumosDisponiveis={insumos.filter((i) => i.ativo).map(({ historicoCustos, ...rest }) => rest)}
       servicosDisponiveis={servicos.filter((s) => s.ativo)}
       config={config}

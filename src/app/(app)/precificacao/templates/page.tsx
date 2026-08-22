@@ -9,5 +9,12 @@ export default async function TemplatesPage() {
   if (session.papel !== "ADMIN") redirect("/dashboard");
 
   const templates = await listProdutoTemplates(session.empresaId);
-  return <TemplatesClient initialData={templates} />;
+  return (
+    <TemplatesClient
+      initialData={templates.map((t) => ({
+        ...t,
+        precoMercadoAtualizadoEm: t.precoMercadoAtualizadoEm?.toISOString() ?? null,
+      }))}
+    />
+  );
 }

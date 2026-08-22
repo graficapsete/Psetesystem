@@ -27,6 +27,7 @@ export type RegraChatbotInput = z.infer<typeof regraChatbotSchema>;
 
 export const enviarMensagemSchema = z.object({
   texto: z.string().min(1, "Digite uma mensagem"),
+  interna: z.boolean().optional(),
 });
 export type EnviarMensagemInput = z.infer<typeof enviarMensagemSchema>;
 
@@ -37,3 +38,8 @@ export const iniciarConversaSchema = z.object({
   textoInicial: z.string().optional().or(z.literal("")),
 });
 export type IniciarConversaInput = z.infer<typeof iniciarConversaSchema>;
+
+export const transferirConversaSchema = z.object({
+  funcionarioId: z.string().nullable(),
+});
+export type TransferirConversaInput = z.infer<typeof transferirConversaSchema>;

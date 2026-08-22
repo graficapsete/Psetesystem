@@ -1,7 +1,16 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ConfiguracaoWhatsAppInput, RegraChatbotInput, IniciarConversaInput } from "@/lib/validators/whatsapp.schema";
+import type {
+  ConfiguracaoWhatsAppInput,
+  RegraChatbotInput,
+  IniciarConversaInput,
+} from "@/lib/validators/whatsapp.schema";
+
+export interface AtendenteItem {
+  id: string;
+  nome: string;
+}
 
 export interface RegraChatbotItem {
   id: string;
@@ -38,6 +47,12 @@ export interface MensagemItem {
   direcao: "ENTRADA" | "SAIDA";
   conteudo: string;
   autorNome: string | null;
+  interna: boolean;
+  midiaUrl: string | null;
+  midiaTipo: string | null;
+  midiaNomeArquivo: string | null;
+  midiaMimeType: string | null;
+  midiaTamanhoBytes: number | null;
   enviadaEm: string;
   statusEnvio: string | null;
 }
@@ -50,6 +65,7 @@ export interface ConversaListItem {
   criadoEm: string;
   cliente: { nome: string } | null;
   lead: { nome: string } | null;
+  atendidoPor: AtendenteItem | null;
   mensagens: MensagemItem[];
 }
 
@@ -59,6 +75,7 @@ export interface ConversaDetalhe {
   naoLidas: number;
   cliente: { id: string; nome: string } | null;
   lead: { id: string; nome: string } | null;
+  atendidoPor: AtendenteItem | null;
   mensagens: MensagemItem[];
 }
 
@@ -178,16 +195,87 @@ export function useIniciarConversa() {
 export function useEnviarMensagem(conversaId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (texto: string) =>
+    mutationFn: ({ texto, interna }: { texto: string; interna?: boolean }) =>
       fetchJson<ConversaDetalhe>(`/api/crm/conversas/${conversaId}/mensagens`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ texto }),
+        body: JSON.stringify({ texto, interna }),
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["conversas", conversaId] });
       qc.invalidateQueries({ queryKey: ["conversas"] });
     },
+  });
+}
+
+export function useEnviarMidia(conversaId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ file, legenda }: { file: File; legenda?: string }) => {
+      const formData = new FormData();
+      formData.append("file", file);
+      if (legenda) formData.append("legenda", legenda);
+      const res = await fetch(`/api/crm/conversas/${conversaId}/midia`, { method: "POST", body: formData });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error ?? "Erro inesperado");
+      return data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["conversas", conversaId] });
+      qc.invalidateQueries({ queryKey: ["conversas"] });
+    },
+  });
+}
+
+export function useAssumirConversa(conversaId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => fetchJson<ConversaDetalhe>(`/api/crm/conversas/${conversaId}/assumir`, { method: "POST" }),
+    // onSettled (não só onSuccess): mesmo quando outro atendente já assumiu (erro de corrida),
+    // a tela precisa recarregar pra mostrar quem realmente é o dono agora.
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ["conversas", conversaId] });
+      qc.invalidateQueries({ queryKey: ["conversas"] });
+    },
+  });
+}
+
+export function useTransferirConversa(conversaId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (funcionarioId: string | null) =>
+      fetchJson<ConversaDetalhe>(`/api/crm/conversas/${conversaId}/transferir`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ funcionarioId }),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["conversas", conversaId] });
+      qc.invalidateQueries({ queryKey: ["conversas"] });
+    },
+  });
+}
+
+export function useAtendentes() {
+  return useQuery({
+    queryKey: ["atendentes"],
+    queryFn: () => fetchJson<AtendenteItem[]>("/api/crm/atendentes"),
+  });
+}
+
+export interface ContextoConversa {
+  orcamentos: { id: string; numero: number; status: string; totalCentavos: number }[];
+  oportunidades: { id: string; titulo: string; valorEstimadoCentavos: number | null; coluna: { nome: string } }[];
+  totalMidias: number;
+  temCliente: boolean;
+}
+
+export function useContextoConversa(conversaId: string) {
+  return useQuery({
+    queryKey: ["conversas", conversaId, "contexto"],
+    queryFn: () => fetchJson<ContextoConversa>(`/api/crm/conversas/${conversaId}/contexto`),
+    enabled: !!conversaId,
+    staleTime: 60_000,
   });
 }
 

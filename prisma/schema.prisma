@@ -66,6 +66,7 @@ model Empresa {
   formasPagamento        FormaPagamento[]
   conversas              Conversa[]
   configWhatsApp         ConfiguracaoWhatsApp?
+  configIA               ConfiguracaoIA?
 }
 
 model Usuario {
@@ -142,6 +143,7 @@ model Funcionario {
   ordensAtribuidas        OrdemProducaoResponsavel[]
   oportunidades           Oportunidade[]
   apontamentos            ApontamentoProducao[]
+  conversasAtendidas      Conversa[]
 
   @@index([empresaId])
 }
@@ -367,18 +369,22 @@ model ServicoProducao {
 }
 
 model ProdutoTemplate {
-  id          String   @id @default(cuid())
-  empresaId   String
-  nome        String // "Banner Lona 440g", "Adesivo Recortado", "Letra Caixa ACM"
-  categoria   String?
-  unidadeBase String // "M2" | "UNIDADE" | "ML"
-  descricao   String?
+  id                       String   @id @default(cuid())
+  empresaId                String
+  nome                     String // "Banner Lona 440g", "Adesivo Recortado", "Letra Caixa ACM"
+  categoria                String?
+  unidadeBase              String // "M2" | "UNIDADE" | "ML"
+  descricao                String?
   /// Preço de venda de referência por unidade base — informativo, não é usado no cálculo do orçamento (que continua vindo da margem/imposto/comissão configurados).
   precoVendaManualCentavos Int?
-  ativo       Boolean  @default(true)
-  criadoEm    DateTime @default(now())
+  /// Preço médio de mercado em Salvador para este produto, por unidade base — referência curada manualmente, sem integração externa. Puramente informativo (nunca entra no cálculo do orçamento); usado só para exibir uma margem sugerida de comparação na tela de composição do template.
+  precoMercadoReferenciaCentavos Int?
+  /// Quando o preço de mercado foi definido/atualizado pela última vez — usado só para avisar que a referência pode estar desatualizada. Sem histórico de valores.
+  precoMercadoAtualizadoEm       DateTime?
+  ativo                    Boolean  @default(true)
+  criadoEm                 DateTime @default(now())
 
-  empresa            Empresa               @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  empresa            Empresa              @relation(fields: [empresaId], references: [id], onDelete: Cascade)
   composicaoInsumos  ComposicaoInsumo[]
   composicaoServicos ComposicaoServico[]
   orcamentoItens     OrcamentoItem[]
@@ -1047,6 +1053,10 @@ model Conversa {
   clienteId            String?
   leadId               String?
   oportunidadeId       String?
+  /// Vendedor que assumiu esta conversa — null = na fila de espera, sem dono ainda.
+  /// Atribuído via updateMany condicional (só troca de null pra um id) para não deixar
+  /// dois vendedores "assumirem" a mesma conversa ao mesmo tempo — ver assumirConversa().
+  atendidoPorId        String?
   canal                CanalConversa
   /// Telefone normalizado (só dígitos, com DDI) — usado para casar com Cliente/Lead e para exibir.
   telefone             String?
@@ -1059,11 +1069,13 @@ model Conversa {
   cliente      Cliente?      @relation(fields: [clienteId], references: [id])
   lead         Lead?         @relation(fields: [leadId], references: [id])
   oportunidade Oportunidade? @relation(fields: [oportunidadeId], references: [id])
+  atendidoPor  Funcionario?  @relation(fields: [atendidoPorId], references: [id])
   mensagens    Mensagem[]
 
   @@index([empresaId, atualizadaEm])
   @@index([empresaId, telefone])
   @@index([oportunidadeId])
+  @@index([atendidoPorId])
 }
 
 enum DirecaoMensagem {
@@ -1072,13 +1084,21 @@ enum DirecaoMensagem {
 }
 
 model Mensagem {
-  id          String          @id @default(cuid())
-  conversaId  String
-  direcao     DirecaoMensagem
-  conteudo    String
-  autorNome   String? // nome de quem enviou (contato, no caso de ENTRADA) — informativo
-  enviadaEm   DateTime        @default(now())
-  statusEnvio String? // "ENVIADA" | "ENTREGUE" | "LIDA" | "FALHA"
+  id                String          @id @default(cuid())
+  conversaId        String
+  direcao           DirecaoMensagem
+  conteudo          String
+  autorNome         String? // nome de quem enviou (contato, no caso de ENTRADA) — informativo
+  /// Nota interna: visível só para a equipe dentro do sistema, nunca enviada pela Evolution API.
+  interna           Boolean         @default(false)
+  /// Anexo (no máximo 1 por mensagem, igual ao comportamento nativo do WhatsApp).
+  midiaUrl          String? // caminho relativo dentro de uploads/, resolvido pelo service de storage
+  midiaTipo         String? // "IMAGEM" | "DOCUMENTO" | "AUDIO" | "VIDEO"
+  midiaNomeArquivo  String?
+  midiaMimeType     String?
+  midiaTamanhoBytes Int?
+  enviadaEm         DateTime        @default(now())
+  statusEnvio       String? // "ENVIADA" | "ENTREGUE" | "LIDA" | "FALHA"
 
   conversa Conversa @relation(fields: [conversaId], references: [id], onDelete: Cascade)
 
@@ -1087,16 +1107,16 @@ model Mensagem {
 
 /// Configuração de integração com WhatsApp (via Evolution API) + chatbot, 1:1 por empresa.
 model ConfiguracaoWhatsApp {
-  id              String   @id @default(cuid())
-  empresaId       String   @unique
+  id              String  @id @default(cuid())
+  empresaId       String  @unique
   evolutionApiUrl String?
   evolutionApiKey String?
   instanceName    String?
   numeroConectado String?
   /// "DESCONECTADO" | "CONECTANDO" | "CONECTADO"
-  status          String   @default("DESCONECTADO")
+  status          String  @default("DESCONECTADO")
   /// Token usado na URL do webhook de entrada para autenticar que a chamada é da instância certa desta empresa.
-  webhookToken    String   @unique @default(cuid())
+  webhookToken    String  @unique @default(cuid())
 
   chatbotAtivo             Boolean @default(false)
   /// Formato "HH:MM" — fora desse intervalo, responde mensagemForaHorario em vez das regras normais.
@@ -1132,4 +1152,19 @@ model RegraChatbotWhatsApp {
   configuracao ConfiguracaoWhatsApp @relation(fields: [configuracaoId], references: [id], onDelete: Cascade)
 
   @@index([configuracaoId])
+}
+
+/// Credencial da OpenAI usada pelos botões "Sugerir com IA" espalhados no sistema.
+/// A key nunca é devolvida em texto puro pela API — fica cifrada em repouso (ver src/lib/crypto.ts)
+/// e a rota de configuração só expõe um indicador mascarado para o client.
+model ConfiguracaoIA {
+  id                  String   @id @default(cuid())
+  empresaId           String   @unique
+  openaiApiKeyCifrada String?
+  modelo              String   @default("gpt-4o-mini")
+  ativo               Boolean  @default(true)
+  criadoEm            DateTime @default(now())
+  atualizadoEm        DateTime @updatedAt
+
+  empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
 }

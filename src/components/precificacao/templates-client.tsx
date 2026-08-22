@@ -34,6 +34,7 @@ const VAZIO: ProdutoTemplateInput = {
   unidadeBase: "M2",
   descricao: "",
   precoVendaManualCentavos: undefined,
+  precoMercadoReferenciaCentavos: undefined,
 };
 
 export function TemplatesClient({ initialData }: { initialData: ProdutoTemplateListItem[] }) {
@@ -92,7 +93,8 @@ export function TemplatesClient({ initialData }: { initialData: ProdutoTemplateL
             <TableHead>Nome</TableHead>
             <TableHead>Categoria</TableHead>
             <TableHead>Unidade base</TableHead>
-            <TableHead>Preço sugerido</TableHead>
+            <TableHead>Seu preço</TableHead>
+            <TableHead>Preço de mercado</TableHead>
             <TableHead>Status</TableHead>
             <TableHead className="text-right">Ações</TableHead>
           </TableRow>
@@ -106,6 +108,11 @@ export function TemplatesClient({ initialData }: { initialData: ProdutoTemplateL
               <TableCell>
                 {template.precoVendaManualCentavos != null
                   ? formatCentavos(template.precoVendaManualCentavos)
+                  : "—"}
+              </TableCell>
+              <TableCell>
+                {template.precoMercadoReferenciaCentavos != null
+                  ? formatCentavos(template.precoMercadoReferenciaCentavos)
                   : "—"}
               </TableCell>
               <TableCell>
@@ -163,6 +170,7 @@ function TemplateFormDialog({
     unidadeBase: t.unidadeBase as ProdutoTemplateInput["unidadeBase"],
     descricao: t.descricao ?? "",
     precoVendaManualCentavos: t.precoVendaManualCentavos ?? undefined,
+    precoMercadoReferenciaCentavos: t.precoMercadoReferenciaCentavos ?? undefined,
   });
 
   const form = useForm<ProdutoTemplateInput>({
@@ -267,13 +275,30 @@ function TemplateFormDialog({
               name="precoVendaManualCentavos"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Preço de venda sugerido (opcional)</FormLabel>
+                  <FormLabel>Seu preço de referência (opcional)</FormLabel>
                   <FormControl>
                     <CurrencyInput value={field.value} onChange={field.onChange} />
                   </FormControl>
                   <p className="text-muted-foreground text-xs">
                     Só para referência — o orçamento continua calculando o preço a partir da margem/imposto/comissão
                     configurados. Ajuste com margem automática na tela de composição.
+                  </p>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="precoMercadoReferenciaCentavos"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Preço de mercado em Salvador (opcional)</FormLabel>
+                  <FormControl>
+                    <CurrencyInput value={field.value} onChange={field.onChange} />
+                  </FormControl>
+                  <p className="text-muted-foreground text-xs">
+                    Quanto a concorrência cobra por essa unidade base na região — só para comparar na tela de
+                    composição, não afeta o orçamento.
                   </p>
                   <FormMessage />
                 </FormItem>

@@ -133,3 +133,36 @@ export async function enviarTexto(
   if (!resultado.success) return { success: false, error: resultado.error };
   return { success: true, data: { id: resultado.data?.key?.id } };
 }
+
+/**
+ * Envia mídia (imagem/documento/áudio/vídeo) em base64 — o arquivo já fica salvo localmente
+ * (uploads/), então enviamos o conteúdo lido do disco em vez de expor uma URL pública.
+ * Endpoint/formato assumidos pela v2 pública da Evolution API, mesma ressalva de incerteza
+ * das outras funções deste arquivo — ajustar aqui se divergir da instância real.
+ */
+export async function enviarMedia(
+  config: EvolutionApiConfig,
+  numero: string,
+  midia: { base64: string; mimetype: string; tipo: "IMAGEM" | "DOCUMENTO" | "AUDIO" | "VIDEO"; nomeArquivo: string; legenda?: string },
+): Promise<EvolutionResult<{ id?: string }>> {
+  const mediatype =
+    midia.tipo === "IMAGEM" ? "image" : midia.tipo === "VIDEO" ? "video" : midia.tipo === "AUDIO" ? "audio" : "document";
+
+  const resultado = await chamarEvolutionApi<{ key?: { id?: string } }>(
+    config,
+    `/message/sendMedia/${encodeURIComponent(config.instanceName)}`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        number: numero,
+        mediatype,
+        mimetype: midia.mimetype,
+        fileName: midia.nomeArquivo,
+        media: midia.base64,
+        caption: midia.legenda,
+      }),
+    },
+  );
+  if (!resultado.success) return { success: false, error: resultado.error };
+  return { success: true, data: { id: resultado.data?.key?.id } };
+}

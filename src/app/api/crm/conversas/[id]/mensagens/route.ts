@@ -12,7 +12,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Dados inválidos" }, { status: 400 });
     }
-    await enviarMensagem(session.empresaId, id, parsed.data.texto);
+    await enviarMensagem(session.empresaId, id, parsed.data.texto, { interna: parsed.data.interna });
     return NextResponse.json(await getConversa(session.empresaId, id), { status: 201 });
   } catch (error) {
     const authResponse = authErrorResponse(error);

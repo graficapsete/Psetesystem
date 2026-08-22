@@ -5,6 +5,8 @@ import type {
   ContaReceberInput,
   FormaPagamentoInput,
 } from "@/lib/validators/financeiro.schema";
+import { chamarOpenAITexto, paraOpenAIConfig } from "@/server/services/openai.service";
+import { formatCentavos } from "@/lib/utils";
 
 // ============ FORMAS DE PAGAMENTO ============
 
@@ -195,4 +197,76 @@ export async function resumoFluxoCaixa(empresaId: string, dataInicio?: Date, dat
   const entradas = lancamentos.filter((l) => l.tipo === "ENTRADA").reduce((s, l) => s + l.valorCentavos, 0);
   const saidas = lancamentos.filter((l) => l.tipo === "SAIDA").reduce((s, l) => s + l.valorCentavos, 0);
   return { lancamentos, entradasCentavos: entradas, saidasCentavos: saidas, saldoCentavos: entradas - saidas };
+}
+
+// ============ RESUMO DE PERÍODO COM IA ============
+
+/**
+ * Monta um resumo estruturado do fluxo de caixa e das contas a pagar/receber em código puro
+ * (garante que os números batem com o banco) e pede à IA um texto corrido do período. Só
+ * leitura — nada é gravado no banco.
+ */
+export async function sugerirResumoFluxoCaixa(
+  empresaId: string,
+  dataInicio?: Date,
+  dataFim?: Date,
+): Promise<{ resumo: string } | { erro: string }> {
+  const config = await paraOpenAIConfig(empresaId);
+  if (!config) return { erro: "Assistência de IA não configurada." };
+
+  const [resumo, contasPagar, contasReceber] = await Promise.all([
+    resumoFluxoCaixa(empresaId, dataInicio, dataFim),
+    listContasPagar(empresaId),
+    listContasReceber(empresaId),
+  ]);
+
+  const pagarPendentes = contasPagar.filter((c) => c.status === "PENDENTE" || c.status === "ATRASADO");
+  const pagarAtrasadas = contasPagar.filter((c) => c.status === "ATRASADO");
+  const receberPendentes = contasReceber.filter((c) => c.status === "PENDENTE" || c.status === "ATRASADO");
+  const receberAtrasadas = contasReceber.filter((c) => c.status === "ATRASADO");
+
+  const totalPagarPendentes = pagarPendentes.reduce((s, c) => s + c.valorCentavos, 0);
+  const totalReceberPendentes = receberPendentes.reduce((s, c) => s + c.valorCentavos, 0);
+
+  const linhas: string[] = [
+    dataInicio && dataFim
+      ? `Período analisado: ${dataInicio.toLocaleDateString("pt-BR")} a ${dataFim.toLocaleDateString("pt-BR")}.`
+      : "Período analisado: todos os lançamentos.",
+    `Entradas: ${formatCentavos(resumo.entradasCentavos)}. Saídas: ${formatCentavos(resumo.saidasCentavos)}. Saldo: ${formatCentavos(resumo.saldoCentavos)}.`,
+    `Contas a pagar pendentes: ${pagarPendentes.length}, totalizando ${formatCentavos(totalPagarPendentes)} (${pagarAtrasadas.length} já atrasada(s)).`,
+    `Contas a receber pendentes: ${receberPendentes.length}, totalizando ${formatCentavos(totalReceberPendentes)} (${receberAtrasadas.length} já atrasada(s)).`,
+  ];
+
+  if (pagarAtrasadas.length > 0) {
+    linhas.push(
+      "Contas a pagar atrasadas: " +
+        pagarAtrasadas
+          .slice(0, 10)
+          .map((c) => `${c.descricao} (${formatCentavos(c.valorCentavos)}, venceu ${c.dataVencimento.toLocaleDateString("pt-BR")})`)
+          .join("; "),
+    );
+  }
+  if (receberAtrasadas.length > 0) {
+    linhas.push(
+      "Contas a receber atrasadas: " +
+        receberAtrasadas
+          .slice(0, 10)
+          .map((c) => `${c.cliente.nome} (${formatCentavos(c.valorCentavos)}, venceu ${c.dataVencimento.toLocaleDateString("pt-BR")})`)
+          .join("; "),
+    );
+  }
+
+  const resultado = await chamarOpenAITexto(config, {
+    systemPrompt:
+      "Você é um analista financeiro de uma pequena empresa de comunicação visual. Recebe um resumo " +
+      "estruturado do fluxo de caixa e das contas a pagar/receber e escreve um texto curto (3-6 frases), " +
+      "direto, em português, destacando o que precisa de atenção (atrasos, saldo apertado) — não repita os " +
+      "números crus, interprete-os. Se estiver tudo em ordem, diga isso claramente em vez de inventar um problema.",
+    userPrompt: linhas.join("\n"),
+  });
+
+  if (!resultado.success || !resultado.data) {
+    return { erro: resultado.error ?? "Não foi possível gerar o resumo." };
+  }
+  return { resumo: resultado.data };
 }

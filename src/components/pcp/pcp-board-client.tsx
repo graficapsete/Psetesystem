@@ -13,6 +13,8 @@ import type { KanbanCardData, KanbanColumnData } from "@/components/kanban/types
 import { useMoverOrdemProducao, useQuadroPCP, type QuadroPCP, type KanbanColunaItem } from "@/hooks/use-pcp";
 import { ColunaFormDialog } from "@/components/pcp/coluna-form-dialog";
 import { formatCentavos, cn } from "@/lib/utils";
+import { useSugerirResumoPCP } from "@/hooks/use-ia";
+import { ResumoIaDialog } from "@/components/ia/resumo-ia-dialog";
 
 const PRIORIDADE_LABEL: Record<string, string> = {
   BAIXA: "Baixa",
@@ -38,6 +40,7 @@ const PRIORIDADE_TONE: Record<string, StatusTone> = {
 export function PcpBoardClient({ initialData }: { initialData: QuadroPCP }) {
   const { data: board = initialData } = useQuadroPCP(initialData);
   const mover = useMoverOrdemProducao();
+  const sugerirResumoPCP = useSugerirResumoPCP();
   const router = useRouter();
   const [categoriasAtivas, setCategoriasAtivas] = useState<Set<string>>(new Set());
   const [prioridadesAtivas, setPrioridadesAtivas] = useState<Set<string>>(new Set());
@@ -150,6 +153,11 @@ export function PcpBoardClient({ initialData }: { initialData: QuadroPCP }) {
           <p className="text-muted-foreground">Arraste os cards entre as colunas para atualizar o status</p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
+          <ResumoIaDialog
+            titulo="Resumo de riscos do quadro"
+            descricao="Análise do estado atual do quadro PCP — só leitura, nada é alterado."
+            onGerar={() => sugerirResumoPCP.mutateAsync()}
+          />
           <Button type="button" variant="outline" size="sm" className="h-7 px-2.5" asChild>
             <Link href="/pcp/ordens">
               <ListChecks className="size-3.5" />

@@ -36,6 +36,7 @@ import {
   MessageCircle,
   Smartphone,
   ListChecks,
+  Sparkles,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { PapelUsuario } from "@/generated/prisma/enums";
@@ -190,6 +191,12 @@ export const NAV_GROUPS: NavGroup[] = [
         href: "/configuracoes/documentos",
         label: "Documentos (PDF)",
         icon: FileCog,
+        papeis: ["ADMIN"],
+      },
+      {
+        href: "/configuracoes/ia",
+        label: "Assistência de IA",
+        icon: Sparkles,
         papeis: ["ADMIN"],
       },
     ],

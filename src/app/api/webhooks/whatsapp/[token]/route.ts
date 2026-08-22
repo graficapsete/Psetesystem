@@ -9,9 +9,12 @@ import { registrarMensagemEntrada } from "@/server/services/whatsapp.service";
  * já que a Evolution API não assina as requisições por padrão).
  *
  * Payload de "messages.upsert" varia um pouco entre versões da Evolution API;
- * esta rota tenta extrair telefone/texto/nome de forma defensiva e ignora
- * silenciosamente eventos que não reconhece (ex.: mensagens de mídia sem
- * texto, atualizações de conexão) — só processa mensagem de texto recebida.
+ * esta rota tenta extrair telefone/texto/nome/mídia de forma defensiva e
+ * ignora silenciosamente eventos que não reconhece (ex.: atualizações de
+ * conexão). O formato exato dos campos de mídia (imageMessage/documentMessage/
+ * audioMessage/videoMessage) é assumido a partir da documentação pública da
+ * v2 — não testado contra uma instância real; se não reconhecer, loga o
+ * payload bruto pra facilitar o ajuste em vez de falhar silenciosamente.
  */
 
 interface MensagemEvolutionApi {
@@ -20,11 +23,34 @@ interface MensagemEvolutionApi {
   message?: {
     conversation?: string;
     extendedTextMessage?: { text?: string };
+    imageMessage?: { url?: string; mimetype?: string; caption?: string };
+    documentMessage?: { url?: string; mimetype?: string; fileName?: string; caption?: string };
+    audioMessage?: { url?: string; mimetype?: string };
+    videoMessage?: { url?: string; mimetype?: string; caption?: string };
   };
 }
 
 function extrairTexto(mensagem: MensagemEvolutionApi): string | null {
-  return mensagem.message?.conversation ?? mensagem.message?.extendedTextMessage?.text ?? null;
+  return (
+    mensagem.message?.conversation ??
+    mensagem.message?.extendedTextMessage?.text ??
+    mensagem.message?.imageMessage?.caption ??
+    mensagem.message?.documentMessage?.caption ??
+    mensagem.message?.videoMessage?.caption ??
+    null
+  );
+}
+
+function extrairMidia(mensagem: MensagemEvolutionApi): { url: string; mimeType: string; nomeArquivo?: string } | null {
+  const m = mensagem.message;
+  if (!m) return null;
+  const candidato = m.imageMessage ?? m.documentMessage ?? m.audioMessage ?? m.videoMessage;
+  if (!candidato?.url || !candidato.mimetype) return null;
+  return {
+    url: candidato.url,
+    mimeType: candidato.mimetype,
+    nomeArquivo: m.documentMessage?.fileName,
+  };
 }
 
 function extrairTelefone(mensagem: MensagemEvolutionApi): string | null {
@@ -54,12 +80,20 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (mensagem?.key?.fromMe) continue; // eco da própria mensagem enviada por nós
     const telefone = extrairTelefone(mensagem);
     const texto = extrairTexto(mensagem);
-    if (!telefone || !texto) continue;
+    const midia = extrairMidia(mensagem);
+    if (!telefone || (!texto && !midia)) {
+      if (telefone && mensagem.message && !texto && !midia) {
+        // Tem mensagem mas não reconhecemos nem texto nem mídia — loga bruto pra ajustar extrairMidia/extrairTexto.
+        console.warn("[webhook whatsapp] mensagem não reconhecida:", JSON.stringify(mensagem.message));
+      }
+      continue;
+    }
 
     try {
       await registrarMensagemEntrada(config.empresaId, {
         telefone,
-        texto,
+        texto: texto ?? undefined,
+        midia: midia ?? undefined,
         nomeContato: mensagem.pushName,
       });
     } catch {

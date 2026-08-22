@@ -29,6 +29,9 @@ import { CurrencyInput, PercentInput } from "@/components/precificacao/currency-
 import { BibliotecaDialog } from "@/components/precificacao/biblioteca-dialog";
 import { BIBLIOTECA_MATERIAIS, type BibliotecaInsumo } from "@/lib/biblioteca-catalogo";
 import { formatCentavos, formatPercentual } from "@/lib/utils";
+import { useSugerirInsumo } from "@/hooks/use-ia";
+import type { SugestaoInsumo } from "@/lib/validators/ia.schema";
+import { SugestaoTextoDialog } from "@/components/ia/sugestao-texto-dialog";
 
 const ORIGEM_LABEL: Record<string, string> = { MANUAL: "Manual", COMPRA: "Compra" };
 
@@ -195,6 +198,7 @@ function InsumoFormDialog({ trigger, insumo }: { trigger: React.ReactNode; insum
   const criar = insumosApi.useCreate();
   const atualizar = insumosApi.useUpdate(insumo?.id ?? "");
   const salvando = criar.isPending || atualizar.isPending;
+  const sugerirInsumo = useSugerirInsumo();
   const { data: historico = [] } = useInsumoHistoricoCusto(insumo?.id ?? "", open && !!insumo);
 
   const form = useForm<InsumoInput>({
@@ -250,8 +254,42 @@ function InsumoFormDialog({ trigger, insumo }: { trigger: React.ReactNode; insum
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent>
-        <DialogHeader>
+        <DialogHeader className="flex-row items-center justify-between pr-8">
           <DialogTitle>{insumo ? "Editar material" : "Novo material"}</DialogTitle>
+          <SugestaoTextoDialog<{ insumo: SugestaoInsumo }>
+            titulo="Preencher com IA"
+            descricao="Descreva o material em texto livre — a IA sugere nome, unidade e custo para você revisar."
+            placeholder="Ex.: Lona 440g fosca, rolo de 50m, custa R$3,20 o metro"
+            aplicarLabel="Preencher formulário"
+            onGerar={(descricaoLivre) => sugerirInsumo.mutateAsync(descricaoLivre)}
+            renderPreview={(resultado) => (
+              <ul className="grid gap-1 text-sm">
+                <li>
+                  <span className="font-medium">Nome:</span> {resultado.insumo.nome}
+                </li>
+                <li>
+                  <span className="font-medium">Unidade:</span> {resultado.insumo.unidadeMedida}
+                </li>
+                <li>
+                  <span className="font-medium">Custo:</span> {formatCentavos(resultado.insumo.custoUnitarioCentavos)}
+                </li>
+                {resultado.insumo.larguraBobinaMetros != null && (
+                  <li>
+                    <span className="font-medium">Largura da bobina:</span> {resultado.insumo.larguraBobinaMetros}m
+                  </li>
+                )}
+              </ul>
+            )}
+            onAplicar={(resultado) => {
+              form.setValue("nome", resultado.insumo.nome);
+              form.setValue("unidadeMedida", resultado.insumo.unidadeMedida);
+              form.setValue("custoUnitarioCentavos", resultado.insumo.custoUnitarioCentavos);
+              if (resultado.insumo.larguraBobinaMetros != null) {
+                form.setValue("larguraBobinaMetros", resultado.insumo.larguraBobinaMetros);
+              }
+              toast.success("Formulário preenchido — revise antes de salvar");
+            }}
+          />
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-4">

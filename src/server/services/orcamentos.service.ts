@@ -12,6 +12,8 @@ import type { OrcamentoInput } from "@/lib/validators/orcamento.schema";
 import type { UnidadeReferenciaServico } from "@/lib/pricing/types";
 import { formatCentavos } from "@/lib/utils";
 import { dispararAutomacao } from "@/server/services/whatsapp.service";
+import { chamarOpenAIEstruturado, paraOpenAIConfig } from "@/server/services/openai.service";
+import { sugestaoItensOrcamentoSchema, type SugestaoItemOrcamento, type SugestaoItensOrcamento } from "@/lib/validators/ia.schema";
 
 type PapelSessao = "ADMIN" | "VENDEDOR" | "PRODUCAO" | "FINANCEIRO";
 
@@ -30,6 +32,15 @@ export function listOrcamentos(empresaId: string) {
       visualizacoes: { orderBy: { visualizadoEm: "desc" }, take: 1, select: { visualizadoEm: true } },
       eventos: { orderBy: { criadoEm: "desc" }, take: 1 },
     },
+    orderBy: { numero: "desc" },
+  });
+}
+
+/** Lista leve de orçamentos de um cliente específico — usado no painel de contexto da tela de Conversas. */
+export function listOrcamentosPorCliente(empresaId: string, clienteId: string) {
+  return prisma.orcamento.findMany({
+    where: { empresaId, clienteId },
+    select: { id: true, numero: true, status: true, totalCentavos: true },
     orderBy: { numero: "desc" },
   });
 }
@@ -903,4 +914,84 @@ export async function responderOrcamentoPublico(token: string, aprovado: boolean
   }
 
   return atualizado;
+}
+
+// ============ SUGESTÃO DE ITENS COM IA ============
+
+/**
+ * A partir de uma descrição livre do que o cliente pediu, pede à IA para identificar quais
+ * templates de produto da própria empresa combinam e sugerir quantidade/dimensões — nunca
+ * preço ou custo (isso continua sendo calculado exclusivamente por calcularItensOrcamento,
+ * de forma determinística, quando o vendedor salvar o orçamento).
+ */
+export async function sugerirItensOrcamento(
+  empresaId: string,
+  descricao: string,
+): Promise<{ itens: SugestaoItemOrcamento[] } | { erro: string }> {
+  const templates = await prisma.produtoTemplate.findMany({
+    where: { empresaId, ativo: true },
+    select: { id: true, nome: true, categoria: true, unidadeBase: true },
+    orderBy: { nome: "asc" },
+  });
+  if (templates.length === 0) {
+    return { erro: "Nenhum produto cadastrado ainda — cadastre templates em Precificação › Templates." };
+  }
+
+  const config = await paraOpenAIConfig(empresaId);
+  if (!config) return { erro: "Assistência de IA não configurada." };
+
+  const idsValidos = new Set(templates.map((t) => t.id));
+  const listaTemplates = templates
+    .map((t) => `- id="${t.id}" nome="${t.nome}" categoria="${t.categoria ?? "-"}" unidadeBase="${t.unidadeBase}"`)
+    .join("\n");
+
+  const resultado = await chamarOpenAIEstruturado<SugestaoItensOrcamento>(config, {
+    systemPrompt:
+      "Você ajuda um vendedor de uma empresa de comunicação visual a montar os itens de um orçamento. " +
+      "Você recebe uma lista de produtos (templates) já cadastrados na empresa e o pedido do cliente em texto livre. " +
+      "Escolha SOMENTE produtos da lista fornecida (use o id exato) que correspondam ao pedido, com a quantidade pedida. " +
+      "Se o produto tiver unidadeBase M2, preencha largura e altura em metros quando o cliente informar medidas " +
+      "(senão deixe null). Para unidadeBase UNIDADE ou ML, deixe largura e altura null. " +
+      "Nunca invente um produto que não está na lista. Se nada do pedido corresponder a nenhum produto da lista, retorne itens vazio.\n\n" +
+      `Produtos disponíveis:\n${listaTemplates}`,
+    userPrompt: descricao,
+    jsonSchema: {
+      name: "sugestao_itens_orcamento",
+      schema: {
+        type: "object",
+        properties: {
+          itens: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                produtoTemplateId: { type: "string", enum: Array.from(idsValidos) },
+                descricao: { type: "string" },
+                quantidade: { type: "number" },
+                largura: { type: ["number", "null"] },
+                altura: { type: ["number", "null"] },
+              },
+              required: ["produtoTemplateId", "descricao", "quantidade", "largura", "altura"],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ["itens"],
+        additionalProperties: false,
+      },
+    },
+  });
+
+  if (!resultado.success || !resultado.data) {
+    return { erro: resultado.error ?? "Não foi possível gerar a sugestão." };
+  }
+
+  const validado = sugestaoItensOrcamentoSchema.safeParse(resultado.data);
+  if (!validado.success) {
+    return { erro: "A IA retornou um formato inesperado." };
+  }
+
+  // Defesa extra: mesmo com enum no schema, nunca confiar cegamente num id vindo da IA.
+  const itensFiltrados = validado.data.itens.filter((item) => idsValidos.has(item.produtoTemplateId));
+  return { itens: itensFiltrados };
 }

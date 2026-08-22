@@ -231,6 +231,41 @@ export function calcularItemVendaDireta(
 }
 
 /**
+ * Margem sugerida a partir de um preço de referência externo (preço de mercado
+ * em Salvador, digitado manualmente pelo usuário) comparado ao custo já
+ * calculado de um template — não participa de calcularItem, é só para
+ * exibição/comparação na tela de composição. Mesma convenção de "markup sobre
+ * o preço" usada em calcularItem: lucro é fração do preço, não do custo.
+ * Separa a margem bruta (antes de imposto e comissão) da margem líquida — o
+ * número comparável a config.margemLucroPadrao, que já exclui os dois.
+ */
+export function calcularMargemSugerida(
+  custoTotalCentavos: number,
+  precoReferenciaCentavos: number,
+  config: { impostoPercentual: number; comissaoVendedor: number },
+): {
+  lucroBrutoCentavos: number;
+  margemBrutaPercentual: number;
+  impostoCentavos: number;
+  comissaoCentavos: number;
+  lucroLiquidoCentavos: number;
+  margemLiquidaPercentual: number;
+} {
+  const lucroBrutoCentavos = precoReferenciaCentavos - custoTotalCentavos;
+  const impostoCentavos = Math.round(precoReferenciaCentavos * config.impostoPercentual);
+  const comissaoCentavos = Math.round(precoReferenciaCentavos * config.comissaoVendedor);
+  const lucroLiquidoCentavos = lucroBrutoCentavos - impostoCentavos - comissaoCentavos;
+  return {
+    lucroBrutoCentavos,
+    margemBrutaPercentual: precoReferenciaCentavos > 0 ? lucroBrutoCentavos / precoReferenciaCentavos : 0,
+    impostoCentavos,
+    comissaoCentavos,
+    lucroLiquidoCentavos,
+    margemLiquidaPercentual: precoReferenciaCentavos > 0 ? lucroLiquidoCentavos / precoReferenciaCentavos : 0,
+  };
+}
+
+/**
  * Reabre o detalhamento (overhead/lucro/imposto/comissão) de um OrcamentoItem
  * já persistido, a partir dos totais gravados + das taxas gravadas no
  * orçamento — sem precisar reconsultar a composição do template. Usado nas

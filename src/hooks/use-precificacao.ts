@@ -78,6 +78,8 @@ export interface ProdutoTemplateListItem {
   unidadeBase: string;
   descricao: string | null;
   precoVendaManualCentavos: number | null;
+  precoMercadoReferenciaCentavos: number | null;
+  precoMercadoAtualizadoEm: string | null;
   ativo: boolean;
 }
 

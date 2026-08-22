@@ -12,6 +12,8 @@ import type {
   FaixaPrecoTemplateInput,
   ConfiguracaoPrecificacaoInput,
 } from "@/lib/validators/precificacao.schema";
+import { chamarOpenAIEstruturado, paraOpenAIConfig } from "@/server/services/openai.service";
+import { sugestaoInsumoResponseSchema, type SugestaoInsumo } from "@/lib/validators/ia.schema";
 
 // ============ INSUMOS ============
 
@@ -245,6 +247,8 @@ export function createProdutoTemplate(empresaId: string, data: ProdutoTemplateIn
       unidadeBase: data.unidadeBase,
       descricao: data.descricao || null,
       precoVendaManualCentavos: data.precoVendaManualCentavos ?? null,
+      precoMercadoReferenciaCentavos: data.precoMercadoReferenciaCentavos ?? null,
+      precoMercadoAtualizadoEm: data.precoMercadoReferenciaCentavos != null ? new Date() : null,
     },
   });
 }
@@ -258,6 +262,8 @@ export function updateProdutoTemplate(empresaId: string, id: string, data: Produ
       unidadeBase: data.unidadeBase,
       descricao: data.descricao || null,
       precoVendaManualCentavos: data.precoVendaManualCentavos ?? null,
+      precoMercadoReferenciaCentavos: data.precoMercadoReferenciaCentavos ?? null,
+      precoMercadoAtualizadoEm: data.precoMercadoReferenciaCentavos != null ? new Date() : null,
     },
   });
 }
@@ -345,6 +351,8 @@ export async function importarTemplateBiblioteca(empresaId: string, chave: strin
         categoria: preset.categoria,
         unidadeBase: preset.unidadeBase,
         descricao: preset.descricao ?? null,
+        precoMercadoReferenciaCentavos: preset.precoMercadoReferenciaCentavos ?? null,
+        precoMercadoAtualizadoEm: preset.precoMercadoReferenciaCentavos != null ? new Date() : null,
       },
     });
 
@@ -444,4 +452,61 @@ export async function getCustoFixoMensalTotal(empresaId: string): Promise<number
     _sum: { valorMensalCentavos: true },
   });
   return resultado._sum.valorMensalCentavos ?? 0;
+}
+
+// ============ SUGESTÃO DE CADASTRO DE INSUMO COM IA ============
+
+/**
+ * A partir de uma descrição livre do material, pede à IA para extrair os campos do cadastro
+ * de Insumo — nunca decide percentualPerda/estoque, que ficam com o default do formulário
+ * para o usuário ajustar depois de revisar.
+ */
+export async function sugerirCadastroInsumo(
+  empresaId: string,
+  descricao: string,
+): Promise<{ insumo: SugestaoInsumo } | { erro: string }> {
+  const config = await paraOpenAIConfig(empresaId);
+  if (!config) return { erro: "Assistência de IA não configurada." };
+
+  const resultado = await chamarOpenAIEstruturado<{ insumo: SugestaoInsumo }>(config, {
+    systemPrompt:
+      "Você ajuda a cadastrar um material (insumo) de uma empresa de comunicação visual a partir de uma " +
+      "descrição livre em português. Extraia: nome (curto, sem o preço no texto), unidadeMedida " +
+      '("M2" para materiais vendidos por área/bobina como lona e vinil, "ML" para metro linear, ' +
+      '"UNIDADE" para itens contados, "KG" ou "L" quando aplicável), custoUnitarioCentavos (o preço ' +
+      "mencionado, convertido para centavos — ex.: R$3,20 vira 320), e larguraBobinaMetros só quando o " +
+      "material claramente vem em rolo/bobina com largura informada (senão null).",
+    userPrompt: descricao,
+    jsonSchema: {
+      name: "sugestao_insumo",
+      schema: {
+        type: "object",
+        properties: {
+          insumo: {
+            type: "object",
+            properties: {
+              nome: { type: "string" },
+              unidadeMedida: { type: "string", enum: ["M2", "ML", "UNIDADE", "KG", "L"] },
+              custoUnitarioCentavos: { type: "integer" },
+              larguraBobinaMetros: { type: ["number", "null"] },
+            },
+            required: ["nome", "unidadeMedida", "custoUnitarioCentavos", "larguraBobinaMetros"],
+            additionalProperties: false,
+          },
+        },
+        required: ["insumo"],
+        additionalProperties: false,
+      },
+    },
+  });
+
+  if (!resultado.success || !resultado.data) {
+    return { erro: resultado.error ?? "Não foi possível gerar a sugestão." };
+  }
+
+  const validado = sugestaoInsumoResponseSchema.safeParse(resultado.data);
+  if (!validado.success) {
+    return { erro: "A IA retornou um formato inesperado." };
+  }
+  return validado.data;
 }

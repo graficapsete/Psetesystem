@@ -1,6 +1,7 @@
 import { randomBytes } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { dispararAutomacao } from "@/server/services/whatsapp.service";
+import { chamarOpenAITexto, paraOpenAIConfig } from "@/server/services/openai.service";
 
 /**
  * Materiais com largura de bobina cadastrada usados pelos itens de um orçamento —
@@ -480,4 +481,69 @@ export async function reabrirEtapa(empresaId: string, ordemId: string, etapaId: 
     where: { id: etapaId },
     data: { concluida: false, concluidaEm: null },
   });
+}
+
+// ============ RESUMO DE RISCOS COM IA ============
+
+const DIAS_PRAZO_PROXIMO = 7;
+
+/**
+ * Monta um resumo estruturado do quadro PCP em código puro (garante que os números batem
+ * com o banco) e pede à IA um texto corrido de riscos/gargalos a partir dele. Só leitura —
+ * nada é gravado no banco.
+ */
+export async function sugerirResumoRiscosPCP(empresaId: string): Promise<{ resumo: string } | { erro: string }> {
+  const board = await getQuadroPCP(empresaId);
+  if (!board) return { erro: "Quadro PCP não encontrado." };
+  if (board.ordensProducao.length === 0) return { erro: "Não há ordens de produção no quadro ainda." };
+
+  const config = await paraOpenAIConfig(empresaId);
+  if (!config) return { erro: "Assistência de IA não configurada." };
+
+  const agora = new Date();
+  const limitePrazoProximo = new Date(agora.getTime() + DIAS_PRAZO_PROXIMO * 24 * 60 * 60 * 1000);
+  const primeiraColunaId = board.colunas[0]?.id;
+
+  const linhas: string[] = [];
+  for (const coluna of board.colunas) {
+    const osDaColuna = board.ordensProducao.filter((os) => os.colunaId === coluna.id);
+    linhas.push(`Coluna "${coluna.nome}": ${osDaColuna.length} ordem(ns) de produção.`);
+  }
+
+  const osComRisco = board.ordensProducao.filter(
+    (os) => os.colunaId === primeiraColunaId && os.prazoEntrega && os.prazoEntrega <= limitePrazoProximo,
+  );
+  if (osComRisco.length > 0) {
+    linhas.push("\nOrdens com prazo de entrega nos próximos 7 dias e ainda na coluna inicial (risco de atraso):");
+    for (const os of osComRisco) {
+      linhas.push(
+        `- OS #${os.numero}, cliente ${os.orcamento.cliente.nome}, prazo ${os.prazoEntrega?.toLocaleDateString("pt-BR")}, prioridade ${os.prioridade}.`,
+      );
+    }
+  }
+
+  const distribuicaoPrioridade: Record<string, number> = {};
+  for (const os of board.ordensProducao) {
+    distribuicaoPrioridade[os.prioridade] = (distribuicaoPrioridade[os.prioridade] ?? 0) + 1;
+  }
+  linhas.push(
+    "\nDistribuição por prioridade: " +
+      Object.entries(distribuicaoPrioridade)
+        .map(([p, qtd]) => `${p}: ${qtd}`)
+        .join(", "),
+  );
+
+  const resultado = await chamarOpenAITexto(config, {
+    systemPrompt:
+      "Você é um analista de produção de uma empresa de comunicação visual. Recebe um resumo estruturado " +
+      "do quadro de produção (Kanban) e escreve um texto curto (3-6 frases), direto, em português, apontando " +
+      "riscos de atraso e gargalos reais — não repita os números crus, interprete-os. Se não houver risco " +
+      "aparente, diga isso claramente em vez de inventar um problema.",
+    userPrompt: linhas.join("\n"),
+  });
+
+  if (!resultado.success || !resultado.data) {
+    return { erro: resultado.error ?? "Não foi possível gerar o resumo." };
+  }
+  return { resumo: resultado.data };
 }

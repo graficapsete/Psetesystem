@@ -40,6 +40,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { orcamentoSchema, type OrcamentoInput } from "@/lib/validators/orcamento.schema";
 import { useCreateOrcamento, useUpdateOrcamento } from "@/hooks/use-orcamentos";
+import { useSugerirItensOrcamento } from "@/hooks/use-ia";
+import type { SugestaoItemOrcamento } from "@/lib/validators/ia.schema";
+import { SugestaoTextoDialog } from "@/components/ia/sugestao-texto-dialog";
 import { CurrencyInput, PercentInput } from "@/components/precificacao/currency-input";
 import {
   calcularItem,
@@ -274,6 +277,7 @@ export function NovoOrcamentoClient({
   });
 
   const { fields, append, remove } = useFieldArray({ control: form.control, name: "itens" });
+  const sugerirItens = useSugerirItensOrcamento();
   const {
     fields: fieldsComissionados,
     append: appendComissionado,
@@ -1224,6 +1228,50 @@ export function NovoOrcamentoClient({
                   <Plus className="size-3.5" />
                   Venda direta
                 </Button>
+                <SugestaoTextoDialog<{ itens: SugestaoItemOrcamento[] }>
+                  titulo="Sugerir itens com IA"
+                  descricao="Descreva o que o cliente pediu — a IA identifica quais produtos cadastrados combinam e sugere quantidade/medidas. O preço continua sendo calculado normalmente ao salvar."
+                  placeholder="Ex.: 5 banners de 2x1m em lona e 200 cartões de visita"
+                  aplicarLabel="Aplicar itens"
+                  onGerar={(descricaoLivre) => sugerirItens.mutateAsync(descricaoLivre)}
+                  renderPreview={(resultado) =>
+                    resultado.itens.length === 0 ? (
+                      <p className="text-muted-foreground text-sm">
+                        Nenhum produto cadastrado corresponde a essa descrição.
+                      </p>
+                    ) : (
+                      <ul className="grid gap-1 text-sm">
+                        {resultado.itens.map((item, i) => {
+                          const template = templates.find((t) => t.id === item.produtoTemplateId);
+                          return (
+                            <li key={i}>
+                              <span className="font-medium">{template?.nome ?? item.descricao}</span>
+                              {" — "}
+                              {item.quantidade}
+                              {template?.unidadeBase === "M2" && item.largura && item.altura
+                                ? ` × ${item.largura}m × ${item.altura}m`
+                                : ""}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )
+                  }
+                  onAplicar={(resultado) => {
+                    for (const item of resultado.itens) {
+                      append({
+                        produtoTemplateId: item.produtoTemplateId,
+                        descricao: item.descricao,
+                        quantidade: item.quantidade,
+                        largura: item.largura ?? undefined,
+                        altura: item.altura ?? undefined,
+                        custoManualCentavos: undefined,
+                        precoManualCentavos: undefined,
+                      });
+                    }
+                    toast.success(`${resultado.itens.length} item(ns) adicionado(s) — revise antes de salvar`);
+                  }}
+                />
               </div>
             </CardHeader>
             <CardContent className="grid gap-4">

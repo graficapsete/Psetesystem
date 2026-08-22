@@ -44,7 +44,7 @@ import {
   type ConfiguracaoPrecificacao,
 } from "@/hooks/use-precificacao";
 import type { ProdutoTemplateInput } from "@/lib/validators/precificacao.schema";
-import { calcularItem, encontrarFaixaPreco } from "@/lib/pricing/engine";
+import { calcularItem, calcularMargemSugerida, encontrarFaixaPreco } from "@/lib/pricing/engine";
 import { CurrencyInput } from "@/components/precificacao/currency-input";
 import { formatCentavos, formatPercentual, cn } from "@/lib/utils";
 
@@ -86,6 +86,7 @@ export function TemplateDetalheClient({
       <ComposicaoServicosCard template={template} servicosDisponiveis={servicosDisponiveis} />
       <FaixasPrecoCard template={template} />
       <SimuladorCard template={template} config={config} />
+      <ComparacaoMercadoCard template={template} config={config} />
     </div>
   );
 }
@@ -604,18 +605,10 @@ function SimuladorCard({
 
   const margemManual = useMemo(() => {
     if (!precoManualCentavos || precoManualCentavos <= 0) return null;
-    const lucroBrutoCentavos = precoManualCentavos - custoUnitarioCentavos;
-    const impostoCentavos = Math.round(precoManualCentavos * config.impostoPercentualPadrao);
-    const comissaoCentavos = Math.round(precoManualCentavos * config.comissaoVendedorPadrao);
-    const lucroLiquidoCentavos = lucroBrutoCentavos - impostoCentavos - comissaoCentavos;
-    return {
-      lucroBrutoCentavos,
-      margemBrutaPercentual: lucroBrutoCentavos / precoManualCentavos,
-      impostoCentavos,
-      comissaoCentavos,
-      lucroLiquidoCentavos,
-      margemLiquidaPercentual: lucroLiquidoCentavos / precoManualCentavos,
-    };
+    return calcularMargemSugerida(custoUnitarioCentavos, precoManualCentavos, {
+      impostoPercentual: config.impostoPercentualPadrao,
+      comissaoVendedor: config.comissaoVendedorPadrao,
+    });
   }, [precoManualCentavos, custoUnitarioCentavos, config]);
 
   async function salvarPrecoSugerido() {
@@ -779,6 +772,224 @@ function SimuladorCard({
               </Button>
             </div>
           </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function ComparacaoMercadoCard({
+  template,
+  config,
+}: {
+  template: ProdutoTemplateDetalhe;
+  config: ConfiguracaoPrecificacao;
+}) {
+  const [precoMercadoCentavos, setPrecoMercadoCentavos] = useState<number | undefined>(
+    template.precoMercadoReferenciaCentavos ?? undefined,
+  );
+  const atualizarTemplate = templatesApi.useUpdate(template.id);
+
+  const resultado = useMemo(() => {
+    if (template.composicaoInsumos.length === 0 && template.composicaoServicos.length === 0) return null;
+    return calcularItem({
+      composicaoInsumos: template.composicaoInsumos.map((ci) => ({
+        quantidadePorUnidadeBase: ci.quantidadePorUnidadeBase,
+        insumo: { custoUnitarioCentavos: ci.insumo.custoUnitarioCentavos, percentualPerda: ci.insumo.percentualPerda },
+      })),
+      composicaoServicos: template.composicaoServicos.map((cs) => ({
+        quantidadePorUnidadeBase: cs.quantidadePorUnidadeBase,
+        servico: {
+          custoMaoDeObraHoraCentavos: cs.servico.custoMaoDeObraHoraCentavos,
+          unidadeReferencia: cs.servico.unidadeReferencia as
+            | "POR_M2"
+            | "POR_UNIDADE"
+            | "POR_METRO_LINEAR"
+            | "FIXO",
+          maquina: cs.servico.maquina
+            ? { custoHoraCalculadoCentavos: cs.servico.maquina.custoHoraCalculadoCentavos ?? 0 }
+            : null,
+        },
+      })),
+      quantidadeUnidadeBase: 1,
+      config: {
+        margemLucro: config.margemLucroPadrao,
+        impostoPercentual: config.impostoPercentualPadrao,
+        comissaoVendedor: config.comissaoVendedorPadrao,
+        overheadPercentual: config.overheadPercentual,
+      },
+    });
+  }, [template, config]);
+
+  const custoUnitarioCentavos = resultado?.custoTotalCentavos ?? 0;
+
+  const margemSugerida = useMemo(() => {
+    if (!precoMercadoCentavos || precoMercadoCentavos <= 0) return null;
+    return calcularMargemSugerida(custoUnitarioCentavos, precoMercadoCentavos, {
+      impostoPercentual: config.impostoPercentualPadrao,
+      comissaoVendedor: config.comissaoVendedorPadrao,
+    });
+  }, [precoMercadoCentavos, custoUnitarioCentavos, config]);
+
+  // Positivo = o mercado permite uma margem maior que a configurada (dinheiro deixado na mesa).
+  // Negativo = a margem configurada já está acima do que o preço de mercado sugere.
+  const folgaPontosPercentuais = margemSugerida
+    ? margemSugerida.margemLiquidaPercentual - config.margemLucroPadrao
+    : null;
+
+  const atualizadoHaMeses = template.precoMercadoAtualizadoEm
+    ? Math.floor(
+        (Date.now() - new Date(template.precoMercadoAtualizadoEm).getTime()) / (1000 * 60 * 60 * 24 * 30),
+      )
+    : null;
+
+  async function salvarPrecoMercado() {
+    try {
+      await atualizarTemplate.mutateAsync({
+        nome: template.nome,
+        categoria: template.categoria ?? "",
+        unidadeBase: template.unidadeBase as ProdutoTemplateInput["unidadeBase"],
+        descricao: template.descricao ?? "",
+        precoVendaManualCentavos: template.precoVendaManualCentavos ?? undefined,
+        precoMercadoReferenciaCentavos: precoMercadoCentavos,
+      });
+      toast.success("Preço de mercado salvo");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro inesperado");
+    }
+  }
+
+  async function usarComoReferencia() {
+    if (!precoMercadoCentavos) return;
+    try {
+      await atualizarTemplate.mutateAsync({
+        nome: template.nome,
+        categoria: template.categoria ?? "",
+        unidadeBase: template.unidadeBase as ProdutoTemplateInput["unidadeBase"],
+        descricao: template.descricao ?? "",
+        precoVendaManualCentavos: precoMercadoCentavos,
+        precoMercadoReferenciaCentavos: precoMercadoCentavos,
+      });
+      toast.success("Preço de mercado aplicado como seu preço de referência");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro inesperado");
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Comparação com o mercado (Salvador)</CardTitle>
+        <CardDescription>
+          Referência curada manualmente — nunca entra no cálculo do orçamento, só ajuda a avaliar se a margem
+          configurada está deixando dinheiro na mesa ou fora do mercado.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="max-w-xs">
+            <label className="text-sm font-medium">
+              Preço de mercado por {UNIDADE_BASE_LABEL[template.unidadeBase] ?? template.unidadeBase}
+            </label>
+            <CurrencyInput value={precoMercadoCentavos} onChange={setPrecoMercadoCentavos} placeholder="0,00" />
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={atualizarTemplate.isPending}
+            onClick={salvarPrecoMercado}
+          >
+            {atualizarTemplate.isPending ? "Salvando..." : "Salvar"}
+          </Button>
+        </div>
+
+        {template.precoMercadoAtualizadoEm && atualizadoHaMeses != null && (
+          <p className={cn("text-xs", atualizadoHaMeses >= 6 ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground")}>
+            Atualizado {atualizadoHaMeses <= 0 ? "este mês" : `há ${atualizadoHaMeses} mês(es)`}
+            {atualizadoHaMeses >= 6 ? " — considere revisar essa referência" : ""}
+          </p>
+        )}
+
+        {!resultado && (
+          <p className="text-muted-foreground text-sm">
+            Adicione materiais e/ou serviços à composição para comparar com o preço de mercado.
+          </p>
+        )}
+
+        {resultado && margemSugerida && (
+          <>
+            <div className="grid grid-cols-2 gap-x-8 gap-y-2 text-sm sm:grid-cols-4">
+              <div>
+                <div className="text-muted-foreground">Custo (por unidade base)</div>
+                <div className="font-medium">{formatCentavos(custoUnitarioCentavos)}</div>
+              </div>
+              <div>
+                <div className="text-muted-foreground">Lucro bruto</div>
+                <div className={cn("font-medium", margemSugerida.lucroBrutoCentavos < 0 && "text-destructive")}>
+                  {formatCentavos(margemSugerida.lucroBrutoCentavos)}
+                </div>
+              </div>
+              <div>
+                <div className="text-muted-foreground">Margem bruta</div>
+                <div className={cn("font-medium", margemSugerida.margemBrutaPercentual < 0 && "text-destructive")}>
+                  {formatPercentual(margemSugerida.margemBrutaPercentual)}
+                </div>
+              </div>
+              <div>
+                <div className="text-muted-foreground">Imposto + comissão (est.)</div>
+                <div className="font-medium">
+                  {formatCentavos(margemSugerida.impostoCentavos + margemSugerida.comissaoCentavos)}
+                </div>
+              </div>
+              <div className="col-span-2">
+                <div className="text-muted-foreground">Margem líquida sugerida</div>
+                <div
+                  className={cn(
+                    "text-lg font-semibold",
+                    margemSugerida.margemLiquidaPercentual < 0
+                      ? "text-destructive"
+                      : "text-emerald-600 dark:text-emerald-400",
+                  )}
+                >
+                  {formatPercentual(margemSugerida.margemLiquidaPercentual)}
+                </div>
+              </div>
+              <div className="col-span-2">
+                <div className="text-muted-foreground">Sua margem configurada</div>
+                <div className="text-lg font-semibold">{formatPercentual(config.margemLucroPadrao)}</div>
+              </div>
+            </div>
+
+            {folgaPontosPercentuais != null && (
+              <Badge
+                variant="outline"
+                className={cn(
+                  folgaPontosPercentuais > 0
+                    ? "border-destructive text-destructive"
+                    : "border-emerald-600 text-emerald-600 dark:border-emerald-400 dark:text-emerald-400",
+                )}
+              >
+                {folgaPontosPercentuais > 0
+                  ? `Sua margem está ${formatPercentual(Math.abs(folgaPontosPercentuais))} abaixo do mercado`
+                  : folgaPontosPercentuais < 0
+                    ? `Sua margem está ${formatPercentual(Math.abs(folgaPontosPercentuais))} acima do mercado`
+                    : "Sua margem está igual à sugerida pelo mercado"}
+              </Badge>
+            )}
+
+            <div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={atualizarTemplate.isPending}
+                onClick={usarComoReferencia}
+              >
+                Usar preço de mercado como meu preço de referência
+              </Button>
+            </div>
+          </>
         )}
       </CardContent>
     </Card>

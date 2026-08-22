@@ -1,3 +1,5 @@
+import { readFile } from "fs/promises";
+import path from "path";
 import { prisma } from "@/lib/prisma";
 import { normalizarTelefoneBR } from "@/lib/utils";
 import type { ConfiguracaoWhatsAppInput, RegraChatbotInput, IniciarConversaInput } from "@/lib/validators/whatsapp.schema";
@@ -7,8 +9,12 @@ import {
   verificarStatusConexao,
   configurarWebhook,
   enviarTexto,
+  enviarMedia,
   type EvolutionApiConfig,
 } from "./evolution-api.service";
+import { uploadMidiaConversa, salvarMidiaRecebida, type TipoMidia } from "./conversa-midia.service";
+
+const UPLOADS_ROOT = path.join(process.cwd(), "uploads");
 
 export async function getConfiguracaoWhatsApp(empresaId: string) {
   const existente = await prisma.configuracaoWhatsApp.findUnique({
@@ -135,6 +141,7 @@ export function listConversas(empresaId: string) {
     include: {
       cliente: { select: { nome: true } },
       lead: { select: { nome: true } },
+      atendidoPor: { select: { id: true, nome: true } },
       mensagens: { orderBy: { enviadaEm: "desc" }, take: 1 },
     },
     orderBy: { atualizadaEm: "desc" },
@@ -147,6 +154,7 @@ export function getConversa(empresaId: string, id: string) {
     include: {
       cliente: { select: { id: true, nome: true } },
       lead: { select: { id: true, nome: true } },
+      atendidoPor: { select: { id: true, nome: true } },
       mensagens: { orderBy: { enviadaEm: "asc" } },
     },
   });
@@ -156,6 +164,49 @@ export async function marcarConversaLida(empresaId: string, id: string) {
   const conversa = await prisma.conversa.findFirst({ where: { id, empresaId } });
   if (!conversa) throw new Error("Conversa não encontrada");
   return prisma.conversa.update({ where: { id }, data: { naoLidas: 0 } });
+}
+
+/**
+ * Atribui a conversa ao funcionário informado — só funciona se ela ainda não tiver dono.
+ * Update condicional (updateMany + checagem de count) em vez de findFirst+update: evita que
+ * dois vendedores clicando "Assumir" ao mesmo tempo os dois "ganhem" a mesma conversa —
+ * o servidor sempre resolve a corrida de forma determinística, o segundo a chegar recebe erro.
+ */
+export async function assumirConversa(empresaId: string, id: string, funcionarioId: string) {
+  const conversa = await prisma.conversa.findFirst({ where: { id, empresaId } });
+  if (!conversa) throw new Error("Conversa não encontrada");
+
+  const resultado = await prisma.conversa.updateMany({
+    where: { id, empresaId, atendidoPorId: null },
+    data: { atendidoPorId: funcionarioId },
+  });
+  if (resultado.count === 0) {
+    throw new Error("Esta conversa já foi assumida por outro atendente");
+  }
+
+  return getConversa(empresaId, id);
+}
+
+/**
+ * Transfere a conversa para outro funcionário (ou devolve para a fila, se novoFuncionarioId
+ * for null). Diferente de assumirConversa: aqui já sabemos quem é o dono atual, então não
+ * precisa da trava atômica — só valida que quem está pedindo tem permissão pra isso.
+ */
+export async function transferirConversa(
+  empresaId: string,
+  id: string,
+  novoFuncionarioId: string | null,
+  quemPedeFuncionarioId: string | null,
+  ehAdmin: boolean,
+) {
+  const conversa = await prisma.conversa.findFirst({ where: { id, empresaId } });
+  if (!conversa) throw new Error("Conversa não encontrada");
+  if (!ehAdmin && conversa.atendidoPorId !== quemPedeFuncionarioId) {
+    throw new Error("Só o atendente atual ou um administrador pode transferir esta conversa");
+  }
+
+  await prisma.conversa.update({ where: { id }, data: { atendidoPorId: novoFuncionarioId } });
+  return getConversa(empresaId, id);
 }
 
 async function encontrarClientePorTelefone(empresaId: string, telefoneNormalizado: string) {
@@ -227,10 +278,29 @@ export async function iniciarConversa(empresaId: string, data: IniciarConversaIn
   return conversa;
 }
 
-/** Envia uma mensagem de saída pela Evolution API e grava no histórico — usado tanto pelo envio manual quanto pelas automações/chatbot. */
-export async function enviarMensagem(empresaId: string, conversaId: string, texto: string) {
+/**
+ * Envia uma mensagem de saída pela Evolution API e grava no histórico — usado tanto pelo
+ * envio manual quanto pelas automações/chatbot. Quando opts.interna é true, é uma nota
+ * visível só para a equipe: a checagem vem ANTES de qualquer chamada à Evolution API, então
+ * uma nota interna nunca é entregue ao cliente.
+ */
+export async function enviarMensagem(
+  empresaId: string,
+  conversaId: string,
+  texto: string,
+  opts?: { interna?: boolean },
+) {
   const conversa = await prisma.conversa.findFirst({ where: { id: conversaId, empresaId } });
   if (!conversa) throw new Error("Conversa não encontrada");
+
+  if (opts?.interna) {
+    await prisma.mensagem.create({
+      data: { conversaId, direcao: "SAIDA", conteudo: texto, interna: true },
+    });
+    await prisma.conversa.update({ where: { id: conversaId }, data: { atualizadaEm: new Date() } });
+    return { ok: true };
+  }
+
   if (!conversa.telefone) throw new Error("Esta conversa não tem telefone associado");
 
   const config = await getConfiguracaoWhatsApp(empresaId);
@@ -254,25 +324,104 @@ export async function enviarMensagem(empresaId: string, conversaId: string, text
 }
 
 /**
+ * Envia uma mídia (imagem/documento/áudio/vídeo) já salva em disco (ver uploadMidiaConversa)
+ * pela Evolution API e grava a Mensagem com os campos midia*. Função irmã de enviarMensagem
+ * em vez de um parâmetro a mais nela — enviarMensagem é chamada em 4 lugares diferentes
+ * (iniciarConversa, processarChatbot, dispararAutomacao, rota de mensagens) e mudar sua
+ * assinatura arriscaria regressão nesses fluxos de automação já em produção.
+ */
+export async function enviarMensagemComMidia(
+  empresaId: string,
+  conversaId: string,
+  midia: { caminhoRelativo: string; nomeArquivo: string; mimeType: string; tamanhoBytes: number; tipo: TipoMidia },
+  legenda?: string,
+) {
+  const conversa = await prisma.conversa.findFirst({ where: { id: conversaId, empresaId } });
+  if (!conversa) throw new Error("Conversa não encontrada");
+  if (!conversa.telefone) throw new Error("Esta conversa não tem telefone associado");
+
+  const config = await getConfiguracaoWhatsApp(empresaId);
+  const evolutionConfig = paraEvolutionConfig(config);
+  if (!evolutionConfig) throw new Error("WhatsApp não está configurado para esta empresa");
+
+  const buffer = await readFile(path.join(UPLOADS_ROOT, midia.caminhoRelativo));
+  const resultado = await enviarMedia(evolutionConfig, conversa.telefone, {
+    base64: buffer.toString("base64"),
+    mimetype: midia.mimeType,
+    tipo: midia.tipo,
+    nomeArquivo: midia.nomeArquivo,
+    legenda,
+  });
+
+  await prisma.mensagem.create({
+    data: {
+      conversaId,
+      direcao: "SAIDA",
+      conteudo: legenda ?? "",
+      midiaUrl: midia.caminhoRelativo,
+      midiaTipo: midia.tipo,
+      midiaNomeArquivo: midia.nomeArquivo,
+      midiaMimeType: midia.mimeType,
+      midiaTamanhoBytes: midia.tamanhoBytes,
+      statusEnvio: resultado.success ? "ENVIADA" : "FALHA",
+    },
+  });
+  await prisma.conversa.update({ where: { id: conversaId }, data: { atualizadaEm: new Date() } });
+
+  if (!resultado.success) throw new Error(resultado.error ?? "Falha ao enviar mídia pelo WhatsApp");
+  return { ok: true };
+}
+
+/** Faz o upload da mídia (disco) e já envia pela Evolution API — usado pela rota de anexo. */
+export async function enviarMidiaAnexada(empresaId: string, conversaId: string, file: File, legenda?: string) {
+  const metadata = await uploadMidiaConversa(empresaId, conversaId, file);
+  return enviarMensagemComMidia(empresaId, conversaId, metadata, legenda);
+}
+
+/**
  * Ponto de entrada do webhook: registra a mensagem recebida, linka
  * Cliente/Lead pelo telefone quando possível, e dispara o chatbot (se ativo)
  * em seguida. Retorna a conversa para o chamador (rota) poder logar/depurar.
  */
 export async function registrarMensagemEntrada(
   empresaId: string,
-  dados: { telefone: string; texto: string; nomeContato?: string; identificadorExterno?: string },
+  dados: {
+    telefone: string;
+    texto?: string;
+    nomeContato?: string;
+    identificadorExterno?: string;
+    midia?: { url: string; mimeType: string; nomeArquivo?: string };
+  },
 ) {
   const telefone = normalizarTelefoneBR(dados.telefone);
   if (!telefone) throw new Error("Telefone inválido no payload do webhook");
 
   const conversa = await encontrarOuCriarConversaPorTelefone(empresaId, telefone, dados.identificadorExterno);
 
+  let metadataMidia: Awaited<ReturnType<typeof salvarMidiaRecebida>> | null = null;
+  if (dados.midia) {
+    try {
+      const resposta = await fetch(dados.midia.url);
+      if (resposta.ok) {
+        const buffer = Buffer.from(await resposta.arrayBuffer());
+        metadataMidia = await salvarMidiaRecebida(empresaId, conversa.id, buffer, dados.midia.mimeType, dados.midia.nomeArquivo);
+      }
+    } catch {
+      // Se o download da mídia falhar, segue registrando só o texto/legenda — não trava o webhook.
+    }
+  }
+
   await prisma.mensagem.create({
     data: {
       conversaId: conversa.id,
       direcao: "ENTRADA",
-      conteudo: dados.texto,
+      conteudo: dados.texto ?? "",
       autorNome: dados.nomeContato ?? null,
+      midiaUrl: metadataMidia?.caminhoRelativo ?? null,
+      midiaTipo: metadataMidia?.tipo ?? null,
+      midiaNomeArquivo: metadataMidia?.nomeArquivo ?? null,
+      midiaMimeType: metadataMidia?.mimeType ?? null,
+      midiaTamanhoBytes: metadataMidia?.tamanhoBytes ?? null,
     },
   });
   await prisma.conversa.update({
@@ -280,7 +429,9 @@ export async function registrarMensagemEntrada(
     data: { atualizadaEm: new Date(), naoLidas: { increment: 1 } },
   });
 
-  await processarChatbot(empresaId, conversa.id, dados.texto);
+  if (dados.texto) {
+    await processarChatbot(empresaId, conversa.id, dados.texto);
+  }
 
   return conversa;
 }

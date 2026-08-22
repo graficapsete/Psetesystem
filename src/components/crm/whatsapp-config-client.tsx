@@ -4,13 +4,15 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Plug, Plus, Trash2, Copy } from "lucide-react";
+import { Plug, Plus, Trash2, Copy, Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
+import { Avatar, AvatarFallback, AvatarBadge } from "@/components/ui/avatar";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from "@/components/ui/form";
 import type { ConfiguracaoWhatsAppInput } from "@/lib/validators/whatsapp.schema";
 import {
@@ -32,16 +34,44 @@ const STATUS_LABEL: Record<string, string> = {
 
 export function WhatsAppConfigClient({ initialData }: { initialData: ConfiguracaoWhatsAppDetalhe }) {
   const { data = initialData } = useConfiguracaoWhatsApp();
+  const conectado = data.status === "CONECTADO";
 
   return (
     <div className="grid max-w-3xl gap-4">
-      <div>
-        <h1 className="text-2xl font-semibold">WhatsApp</h1>
-        <p className="text-muted-foreground">Conexão via Evolution API, chatbot e mensagens automáticas</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold">WhatsApp</h1>
+          <p className="text-muted-foreground">Conexão via Evolution API, chatbot e mensagens automáticas</p>
+        </div>
+        {conectado && data.numeroConectado && (
+          <div className="flex items-center gap-2 rounded-full border bg-popover py-1 pr-3 pl-1.5">
+            <Avatar size="sm">
+              <AvatarFallback className="bg-emerald-500/15 text-emerald-600">
+                <Smartphone className="size-3.5" />
+              </AvatarFallback>
+              <AvatarBadge className="bg-emerald-500" />
+            </Avatar>
+            <span className="text-sm font-medium">{data.numeroConectado}</span>
+          </div>
+        )}
       </div>
-      <ConexaoCard config={data} />
-      <ChatbotCard config={data} />
-      <AutomacoesCard config={data} />
+
+      <Tabs defaultValue="conexao">
+        <TabsList>
+          <TabsTrigger value="conexao">Conexão</TabsTrigger>
+          <TabsTrigger value="chatbot">Chatbot</TabsTrigger>
+          <TabsTrigger value="automacoes">Automações</TabsTrigger>
+        </TabsList>
+        <TabsContent value="conexao" className="mt-3">
+          <ConexaoCard config={data} />
+        </TabsContent>
+        <TabsContent value="chatbot" className="mt-3">
+          <ChatbotCard config={data} />
+        </TabsContent>
+        <TabsContent value="automacoes" className="mt-3">
+          <AutomacoesCard config={data} />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
@@ -106,7 +136,9 @@ function ConexaoCard({ config }: { config: ConfiguracaoWhatsAppDetalhe }) {
           <CardTitle>Conexão com a Evolution API</CardTitle>
           <CardDescription>Cole a URL da sua instância e a API key, depois conecte escaneando o QR code.</CardDescription>
         </div>
-        <Badge variant={conectado ? "default" : "outline"}>{STATUS_LABEL[status.status] ?? status.status}</Badge>
+        <StatusBadge tone={conectado ? "success" : status.status === "CONECTANDO" ? "warning" : "neutral"}>
+          {STATUS_LABEL[status.status] ?? status.status}
+        </StatusBadge>
       </CardHeader>
       <CardContent className="grid gap-4">
         <Form {...form}>
@@ -169,15 +201,18 @@ function ConexaoCard({ config }: { config: ConfiguracaoWhatsAppDetalhe }) {
         </Form>
 
         {qr?.base64 && !conectado && (
-          <div className="grid justify-items-center gap-2 rounded-md border p-4">
+          <div className="grid justify-items-center gap-2 rounded-2xl border bg-muted/30 p-4">
             <p className="text-sm font-medium">Escaneie no WhatsApp (Aparelhos conectados)</p>
             {/* eslint-disable-next-line @next/next/no-img-element -- imagem base64 dinâmica vinda da Evolution API, sem otimização aplicável */}
             <img
               src={qr.base64.startsWith("data:") ? qr.base64 : `data:image/png;base64,${qr.base64}`}
               alt="QR code para conectar o WhatsApp"
-              className="size-56"
+              className="size-56 rounded-lg bg-white p-2"
             />
-            <p className="text-muted-foreground text-xs">Aguardando conexão...</p>
+            <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
+              <span className="size-1.5 animate-pulse rounded-full bg-amber-500" />
+              Aguardando conexão...
+            </p>
           </div>
         )}
 

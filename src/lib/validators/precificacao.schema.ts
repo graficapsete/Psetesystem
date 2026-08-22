@@ -43,6 +43,7 @@ export const produtoTemplateSchema = z.object({
   unidadeBase: z.enum(["M2", "UNIDADE", "ML"]),
   descricao: z.string().optional().or(z.literal("")),
   precoVendaManualCentavos: z.coerce.number().int().min(0).optional(),
+  precoMercadoReferenciaCentavos: z.coerce.number().int().min(0).optional(),
 });
 export type ProdutoTemplateInput = z.infer<typeof produtoTemplateSchema>;
 

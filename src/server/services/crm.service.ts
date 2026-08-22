@@ -195,3 +195,22 @@ export async function deleteAtividade(empresaId: string, atividadeId: string) {
 
   return prisma.atividade.delete({ where: { id: atividadeId } });
 }
+
+// ============ CONTEXTO POR CLIENTE/LEAD (painel lateral de Conversas) ============
+
+/** Oportunidade não tem clienteId direto (só leadId) — filtra pelo relacionamento com o Lead. */
+export function listOportunidadesPorCliente(empresaId: string, clienteId: string) {
+  return prisma.oportunidade.findMany({
+    where: { empresaId, perdido: false, lead: { clienteId } },
+    select: { id: true, titulo: true, valorEstimadoCentavos: true, coluna: { select: { nome: true } } },
+    orderBy: { criadoEm: "desc" },
+  });
+}
+
+export function listOportunidadesPorLead(empresaId: string, leadId: string) {
+  return prisma.oportunidade.findMany({
+    where: { empresaId, perdido: false, leadId },
+    select: { id: true, titulo: true, valorEstimadoCentavos: true, coluna: { select: { nome: true } } },
+    orderBy: { criadoEm: "desc" },
+  });
+}
