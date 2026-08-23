@@ -51,6 +51,8 @@ export const orcamentoSchema = z
     clienteId: z.string().min(1, "Selecione um cliente"),
     vendedorId: z.string().min(1, "Selecione um vendedor"),
     atendenteId: z.string().optional().or(z.literal("")),
+    /** Conversa de WhatsApp que originou o orçamento, quando ele nasceu do atendimento. */
+    conversaId: z.string().optional().or(z.literal("")),
     enderecoEntregaId: z.string().optional().or(z.literal("")),
     validadeDias: z.coerce.number().int().min(1),
     observacoes: z.string().optional().or(z.literal("")),

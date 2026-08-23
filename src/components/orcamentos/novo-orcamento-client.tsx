@@ -225,6 +225,8 @@ export function NovoOrcamentoClient({
   configPadrao,
   custoFixoMensalCentavos,
   edicao,
+  clienteInicialId,
+  conversaId,
 }: {
   clientes: { id: string; nome: string; enderecos: ClienteEnderecoResumo[] }[];
   vendedores: { id: string; nome: string; percentualComissao: number | null }[];
@@ -240,6 +242,10 @@ export function NovoOrcamentoClient({
   custoFixoMensalCentavos: number;
   /** Presente quando esta tela está editando um orçamento existente (só permitido em rascunho), em vez de criar um novo. */
   edicao?: { orcamentoId: string; numero: number; dadosIniciais: OrcamentoInput };
+  /** Cliente já escolhido — vem de "criar orçamento" a partir de uma conversa do WhatsApp. */
+  clienteInicialId?: string;
+  /** Conversa que originou o orçamento, gravada no vínculo para dar rastreabilidade. */
+  conversaId?: string;
 }) {
   const router = useRouter();
   const criar = useCreateOrcamento();
@@ -249,7 +255,8 @@ export function NovoOrcamentoClient({
   const form = useForm<OrcamentoInput>({
     resolver: zodResolver(orcamentoSchema),
     defaultValues: edicao?.dadosIniciais ?? {
-      clienteId: "",
+      clienteId: clienteInicialId ?? "",
+      conversaId: conversaId ?? "",
       vendedorId: "",
       atendenteId: "",
       enderecoEntregaId: "",

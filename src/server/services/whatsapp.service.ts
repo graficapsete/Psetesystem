@@ -476,6 +476,30 @@ export async function enviarMidiaAnexada(empresaId: string, conversaId: string, 
 }
 
 /**
+ * Vincula a conversa a um cliente já cadastrado.
+ *
+ * Além do vínculo em si, preenche Lead.clienteId quando a conversa veio de um lead — campo
+ * que existe no schema desde sempre e nunca era escrito por ninguém, o que deixava a seção
+ * "Funil de vendas" do painel lateral permanentemente vazia para conversa de cliente.
+ */
+export async function vincularClienteAConversa(empresaId: string, conversaId: string, clienteId: string) {
+  const [conversa, cliente] = await Promise.all([
+    prisma.conversa.findFirst({ where: { id: conversaId, empresaId }, select: { id: true, leadId: true } }),
+    prisma.cliente.findFirst({ where: { id: clienteId, empresaId }, select: { id: true } }),
+  ]);
+  if (!conversa) throw new Error("Conversa não encontrada");
+  if (!cliente) throw new Error("Cliente não encontrado");
+
+  await prisma.conversa.update({ where: { id: conversaId }, data: { clienteId } });
+
+  if (conversa.leadId) {
+    await prisma.lead.update({ where: { id: conversa.leadId }, data: { clienteId } }).catch(() => {});
+  }
+
+  return getConversa(empresaId, conversaId);
+}
+
+/**
  * Descobre e grava o nome de um grupo. Best-effort: se a Evolution API não responder, a
  * conversa segue com o rótulo genérico em vez de travar o recebimento da mensagem.
  * Exportada porque também é usada pelo backfill dos grupos que já existiam.

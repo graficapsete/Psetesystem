@@ -10,10 +10,20 @@ import {
 import { listFormasPagamento } from "@/server/services/financeiro.service";
 import { NovoOrcamentoClient } from "@/components/orcamentos/novo-orcamento-client";
 
-export default async function NovoOrcamentoPage() {
+/**
+ * `?clienteId=` e `?conversaId=` chegam quando o orçamento nasce de um atendimento no
+ * WhatsApp: o cliente já vem escolhido e o orçamento fica ligado à conversa que o originou.
+ */
+export default async function NovoOrcamentoPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ clienteId?: string; conversaId?: string }>;
+}) {
   const session = await getSessionContext();
   if (!session) redirect("/login");
   if (!["ADMIN", "VENDEDOR"].includes(session.papel)) redirect("/dashboard");
+
+  const { clienteId, conversaId } = await searchParams;
 
   const [clientes, vendedores, templates, config, custoFixoMensalCentavos, formasPagamento] = await Promise.all([
     listClientes(session.empresaId),
@@ -24,8 +34,13 @@ export default async function NovoOrcamentoPage() {
     listFormasPagamento(session.empresaId),
   ]);
 
+  // Só aceita o cliente da URL se ele existir mesmo nesta empresa — o parâmetro é público.
+  const clienteInicial = clienteId && clientes.some((c) => c.id === clienteId && c.ativo) ? clienteId : undefined;
+
   return (
     <NovoOrcamentoClient
+      clienteInicialId={clienteInicial}
+      conversaId={conversaId}
       clientes={clientes
         .filter((c) => c.ativo)
         .map((c) => ({

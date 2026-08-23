@@ -16,12 +16,23 @@ import {
   Kanban,
   Receipt,
   Users,
+  Plus,
+  UserPlus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarBadge } from "@/components/ui/avatar";
 import { SearchInput } from "@/components/ui/search-input";
+import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { AppIconMark } from "@/components/ui/app-icon-mark";
@@ -43,6 +54,9 @@ import {
   useTransferirConversa,
   useAtendentes,
   useContextoConversa,
+  useEnviarOrcamento,
+  useVincularCliente,
+  useClientesResumo,
   type ConversaListItem,
   type ConversaDetalhe,
   type TipoConversa,
@@ -517,7 +531,11 @@ function ConversaDetalhePanel({
             <div className="text-muted-foreground text-xs">{conversa.telefone}</div>
           </div>
         </div>
-        <CabecalhoAtendimento conversa={conversa} meuFuncionarioId={meuFuncionarioId} souAdmin={souAdmin} />
+        <div className="flex items-center gap-2">
+          {/* Sem cliente vinculado não há como gerar orçamento — clienteId é obrigatório. */}
+          {conversa.tipo === "INDIVIDUAL" && !conversa.cliente && <VincularClienteDialog conversa={conversa} />}
+          <CabecalhoAtendimento conversa={conversa} meuFuncionarioId={meuFuncionarioId} souAdmin={souAdmin} />
+        </div>
       </div>
 
       <div ref={scrollRef} className="grid gap-2 overflow-y-auto px-1">
@@ -643,12 +661,185 @@ function SecaoContexto({
 }
 
 /** Painel lateral de contexto do contato — orçamentos e oportunidades vinculados, só em telas largas (xl:). */
+/**
+ * Liga o contato a um cliente. Duas vias porque são as duas situações reais do atendimento:
+ * quem escreve já é cliente (busca e vincula) ou é gente nova (cadastra na hora).
+ *
+ * Cadastrar exige CPF/CNPJ: `documento` é obrigatório e único por empresa, então não dá pra
+ * criar cliente só com o que o WhatsApp oferece. Nome e telefone já vêm preenchidos.
+ */
+function VincularClienteDialog({ conversa }: { conversa: ConversaDetalhe }) {
+  const [aberto, setAberto] = useState(false);
+  const [modo, setModo] = useState<"buscar" | "novo">("buscar");
+  const [busca, setBusca] = useState("");
+  const [novo, setNovo] = useState({ nome: "", documento: "", tipoPessoa: "FISICA" as "FISICA" | "JURIDICA" });
+  const { data: clientes = [] } = useClientesResumo(aberto);
+  const vincular = useVincularCliente(conversa.id);
+
+  useEffect(() => {
+    if (aberto) setNovo((n) => ({ ...n, nome: n.nome || (conversa.nomeContato ?? "") }));
+  }, [aberto, conversa.nomeContato]);
+
+  const encontrados = useMemo(() => {
+    const termo = busca.trim().toLowerCase();
+    const lista = termo ? clientes.filter((c) => c.nome.toLowerCase().includes(termo)) : clientes;
+    return lista.slice(0, 8);
+  }, [clientes, busca]);
+
+  async function vincularExistente(clienteId: string) {
+    try {
+      await vincular.mutateAsync({ clienteId });
+      toast.success("Contato vinculado ao cliente");
+      setAberto(false);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro inesperado");
+    }
+  }
+
+  async function cadastrarEVincular() {
+    try {
+      await vincular.mutateAsync({
+        novoCliente: {
+          tipoPessoa: novo.tipoPessoa,
+          nome: novo.nome.trim(),
+          documento: novo.documento.replace(/\D/g, ""),
+          celular: conversa.telefone ?? "",
+        },
+      });
+      toast.success("Cliente cadastrado e vinculado");
+      setAberto(false);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro inesperado");
+    }
+  }
+
+  return (
+    <Dialog open={aberto} onOpenChange={setAberto}>
+      <DialogTrigger asChild>
+        <Button type="button" variant="outline" size="sm">
+          <UserPlus className="size-3.5" />
+          Vincular cliente
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Vincular a um cliente</DialogTitle>
+          <DialogDescription>
+            Necessário para gerar orçamento a partir desta conversa.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="flex gap-1.5">
+          <FiltroChip ativo={modo === "buscar"} onClick={() => setModo("buscar")}>
+            Cliente existente
+          </FiltroChip>
+          <FiltroChip ativo={modo === "novo"} onClick={() => setModo("novo")}>
+            Cadastrar novo
+          </FiltroChip>
+        </div>
+
+        {modo === "buscar" ? (
+          <div className="grid gap-2">
+            <SearchInput value={busca} onChange={setBusca} placeholder="Buscar cliente pelo nome" />
+            <div className="grid max-h-64 gap-1 overflow-y-auto">
+              {encontrados.length === 0 ? (
+                <p className="text-muted-foreground py-4 text-center text-sm">Nenhum cliente encontrado.</p>
+              ) : (
+                encontrados.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    disabled={vincular.isPending}
+                    onClick={() => vincularExistente(c.id)}
+                    className="hover:bg-muted rounded-lg px-2 py-1.5 text-left text-sm"
+                  >
+                    {c.nome}
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="grid gap-3">
+            <div className="grid gap-1.5">
+              <label className="text-sm font-medium">Nome</label>
+              <Input value={novo.nome} onChange={(e) => setNovo({ ...novo, nome: e.target.value })} />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-1.5">
+                <label className="text-sm font-medium">Tipo</label>
+                <select
+                  value={novo.tipoPessoa}
+                  onChange={(e) => setNovo({ ...novo, tipoPessoa: e.target.value as "FISICA" | "JURIDICA" })}
+                  className="border-input bg-background h-9 rounded-md border px-3 text-sm"
+                >
+                  <option value="FISICA">Pessoa física</option>
+                  <option value="JURIDICA">Pessoa jurídica</option>
+                </select>
+              </div>
+              <div className="grid gap-1.5">
+                <label className="text-sm font-medium">{novo.tipoPessoa === "FISICA" ? "CPF" : "CNPJ"}</label>
+                <Input
+                  value={novo.documento}
+                  onChange={(e) => setNovo({ ...novo, documento: e.target.value })}
+                  placeholder="Só números"
+                />
+              </div>
+            </div>
+            <p className="text-muted-foreground text-xs">
+              O telefone <span className="font-medium">{conversa.telefone}</span> é salvo como celular do cliente.
+            </p>
+            <Button
+              type="button"
+              disabled={vincular.isPending || novo.nome.trim().length === 0 || novo.documento.replace(/\D/g, "").length < 11}
+              onClick={cadastrarEVincular}
+              className="w-fit"
+            >
+              {vincular.isPending ? "Salvando..." : "Cadastrar e vincular"}
+            </Button>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Rótulo e cor do status do orçamento no painel — mesmo vocabulário da tela de Orçamentos. */
+const ROTULO_STATUS_ORCAMENTO: Record<string, string> = {
+  RASCUNHO: "Rascunho",
+  ENVIADO: "Enviado",
+  APROVADO: "Aprovado",
+  REJEITADO: "Recusado",
+  EXPIRADO: "Expirado",
+  CONVERTIDO: "Convertido",
+};
+
+const TOM_STATUS_ORCAMENTO: Record<string, "neutral" | "info" | "success" | "danger" | "warning"> = {
+  RASCUNHO: "neutral",
+  ENVIADO: "info",
+  APROVADO: "success",
+  REJEITADO: "danger",
+  EXPIRADO: "warning",
+  CONVERTIDO: "success",
+};
+
 function ConversaContextoPanel({ conversaId }: { conversaId: string }) {
   const { data: conversa } = useConversa(conversaId);
   const { data: contexto } = useContextoConversa(conversaId);
+  const enviarOrcamento = useEnviarOrcamento(conversaId);
+
+  async function enviarLinkDoOrcamento(orcamentoId: string, numero: number) {
+    try {
+      await enviarOrcamento.mutateAsync(orcamentoId);
+      toast.success(`Link do orçamento #${numero} enviado na conversa`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro inesperado");
+    }
+  }
 
   if (!conversa) return null;
   const nome = nomeConversa(conversa);
+  const clienteId = conversa.cliente?.id;
 
   return (
     <div className="grid gap-3 rounded-2xl border bg-popover p-3 md:max-h-[75vh] md:overflow-y-auto">
@@ -699,15 +890,39 @@ function ConversaContextoPanel({ conversaId }: { conversaId: string }) {
             }
           >
             {contexto.orcamentos.map((o) => (
-              <Link
-                key={o.id}
-                href={`/orcamentos/${o.id}`}
-                className="hover:bg-muted flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs"
-              >
-                <span>#{o.numero}</span>
-                <span className="text-muted-foreground">{formatCentavos(o.totalCentavos)}</span>
-              </Link>
+              <div key={o.id} className="hover:bg-muted grid gap-1 rounded-lg px-2 py-1.5">
+                <Link href={`/orcamentos/${o.id}`} className="flex items-center justify-between gap-2 text-xs">
+                  <span className="flex items-center gap-1.5">
+                    <span>#{o.numero}</span>
+                    {/* O status já vinha da API e simplesmente não era exibido. */}
+                    <StatusBadge tone={TOM_STATUS_ORCAMENTO[o.status] ?? "neutral"}>
+                      {ROTULO_STATUS_ORCAMENTO[o.status] ?? o.status}
+                    </StatusBadge>
+                  </span>
+                  <span className="text-muted-foreground shrink-0">{formatCentavos(o.totalCentavos)}</span>
+                </Link>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 w-fit px-1.5 text-[11px]"
+                  disabled={enviarOrcamento.isPending}
+                  onClick={() => enviarLinkDoOrcamento(o.id, o.numero)}
+                >
+                  <Send className="size-3" />
+                  Enviar link no chat
+                </Button>
+              </div>
             ))}
+
+            {contexto.temCliente && (
+              <Button type="button" variant="outline" size="sm" className="mt-1 h-7 w-full text-xs" asChild>
+                <Link href={`/orcamentos/novo?clienteId=${clienteId}&conversaId=${conversa.id}`}>
+                  <Plus className="size-3" />
+                  Novo orçamento para este cliente
+                </Link>
+              </Button>
+            )}
           </SecaoContexto>
         </div>
       )}

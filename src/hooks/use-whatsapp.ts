@@ -263,6 +263,53 @@ export function useTransferirConversa(conversaId: string) {
   });
 }
 
+/** Lista enxuta de clientes para o seletor de vínculo — só busca quando o diálogo abre. */
+export function useClientesResumo(enabled: boolean) {
+  return useQuery({
+    queryKey: ["clientes-resumo"],
+    queryFn: () => fetchJson<{ id: string; nome: string }[]>("/api/clientes"),
+    enabled,
+    staleTime: 60_000,
+  });
+}
+
+/** Liga a conversa a um cliente: um já cadastrado, ou um novo criado na hora. */
+export function useVincularCliente(conversaId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data: { clienteId: string } | { novoCliente: Record<string, unknown> }) =>
+      fetchJson<ConversaDetalhe>(`/api/crm/conversas/${conversaId}/vincular-cliente`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["conversas", conversaId] });
+      qc.invalidateQueries({ queryKey: ["conversas"] });
+      // O painel de contexto depende do cliente pra listar orçamentos — sem isto ele só
+      // atualizaria no próximo staleTime, de um minuto.
+      qc.invalidateQueries({ queryKey: ["conversas", conversaId, "contexto"] });
+    },
+  });
+}
+
+/** Manda o link público do orçamento pela conversa, deixando registro na thread. */
+export function useEnviarOrcamento(conversaId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (orcamentoId: string) =>
+      fetchJson<{ ok: true; url: string }>(`/api/crm/conversas/${conversaId}/enviar-orcamento`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orcamentoId }),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["conversas", conversaId] });
+      qc.invalidateQueries({ queryKey: ["conversas"] });
+    },
+  });
+}
+
 export function useAtendentes() {
   return useQuery({
     queryKey: ["atendentes"],

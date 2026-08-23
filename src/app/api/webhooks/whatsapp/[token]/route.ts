@@ -76,13 +76,22 @@ function extrairIdentidade(mensagem: MensagemEvolutionApi): IdentidadeConversa |
     return { jid, tipo: "GRUPO", telefone: null, participante: mensagem.key?.participant ?? null };
   }
 
-  // status@broadcast (stories), listas de transmissão e @lid (o identificador de privacidade
-  // novo do WhatsApp) não são contatos com quem dá pra conversar — entrariam como "telefone"
-  // falso, impossível de responder.
-  if (dominio === "broadcast" || dominio === "lid" || local === "status") return null;
+  // Nada disso é contato com quem se conversa; entrariam como "telefone" falso impossível de
+  // responder: stories (status@broadcast), listas de transmissão, canais do WhatsApp
+  // (@newsletter, que só transmite) e @lid, o identificador de privacidade novo.
+  if (dominio === "broadcast" || dominio === "lid" || dominio === "newsletter" || local === "status") return null;
 
   const digitos = local.replace(/\D/g, "");
   if (!digitos) return null;
+
+  // Rede de segurança: o espaço de ids de grupo/canal começa em 1203630 e tem 18 dígitos —
+  // não existe telefone assim. Se algum domínio novo do WhatsApp escapar das regras acima,
+  // é melhor descartar do que gravar um contato falso com telefone corrompido.
+  if (digitos.length > 15) {
+    console.warn("[webhook whatsapp] JID ignorado por não parecer telefone:", jid);
+    return null;
+  }
+
   return { jid, tipo: "INDIVIDUAL", telefone: digitos, participante: null };
 }
 

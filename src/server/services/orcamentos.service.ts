@@ -441,6 +441,7 @@ export async function createOrcamento(empresaId: string, data: OrcamentoInput, p
       clienteId: data.clienteId,
       vendedorId: data.vendedorId,
       atendenteId,
+      conversaId: data.conversaId || null,
       enderecoEntregaId,
       numero,
       validadeDias: data.validadeDias,
