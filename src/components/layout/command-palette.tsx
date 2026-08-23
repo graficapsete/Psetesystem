@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { LogOut, Sun, Moon, Monitor } from "lucide-react";
+import { LogOut, Sun, Moon, Monitor, FilePlus } from "lucide-react";
 import { useTheme } from "next-themes";
 import {
   CommandDialog,
@@ -13,8 +13,13 @@ import {
   CommandList,
   CommandSeparator,
 } from "@/components/ui/command";
-import { NAV_GROUPS } from "@/components/layout/sidebar-nav";
+import { NAV_GROUPS, configSecoesVisiveis, filtrarPorPapel } from "@/lib/navegacao";
 import type { PapelUsuario } from "@/generated/prisma/enums";
+
+// Atalhos que não têm entrada própria na navegação, mas que faz sentido alcançar daqui.
+const ACOES_RAPIDAS = [
+  { href: "/orcamentos/novo", label: "Novo orçamento", icon: FilePlus, papeis: ["ADMIN", "VENDEDOR"] as PapelUsuario[] },
+];
 
 export function CommandPalette({ papel }: { papel: PapelUsuario }) {
   const [open, setOpen] = useState(false);
@@ -56,11 +61,16 @@ export function CommandPalette({ papel }: { papel: PapelUsuario }) {
       <CommandInput placeholder="Para onde ir? (Ctrl+K)" />
       <CommandList>
         <CommandEmpty>Nada encontrado.</CommandEmpty>
-        {NAV_GROUPS.map((group, i) => {
-          const items = group.items.filter((item) => !item.papeis || item.papeis.includes(papel));
+        {NAV_GROUPS.map((group) => {
+          // Achata os sub-itens (OS, Bobinas) no mesmo nível: eles são destinos de verdade
+          // e antes ficavam inalcançáveis pela busca.
+          const items = filtrarPorPapel(group.items, papel).flatMap((item) => [
+            item,
+            ...filtrarPorPapel(item.subItens ?? [], papel),
+          ]);
           if (items.length === 0) return null;
           return (
-            <CommandGroup key={i} heading={group.label}>
+            <CommandGroup key={group.id} heading={group.label ?? "Navegação"}>
               {items.map((item) => (
                 <CommandItem key={item.href} value={item.label} onSelect={() => ir(item.href)}>
                   <item.icon className="size-4" />
@@ -70,6 +80,30 @@ export function CommandPalette({ papel }: { papel: PapelUsuario }) {
             </CommandGroup>
           );
         })}
+
+        {/* As telas de configuração saíram da barra lateral — a busca é como se chega nelas. */}
+        {configSecoesVisiveis(papel).map((secao) => (
+          <CommandGroup key={`config-${secao.id}`} heading={`Configurações · ${secao.label}`}>
+            {secao.itens.map((item) => (
+              <CommandItem key={item.href} value={item.label} onSelect={() => ir(item.href)}>
+                <item.icon className="size-4" />
+                {item.label}
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        ))}
+
+        {filtrarPorPapel(ACOES_RAPIDAS, papel).length > 0 && (
+          <CommandGroup heading="Ações">
+            {filtrarPorPapel(ACOES_RAPIDAS, papel).map((acao) => (
+              <CommandItem key={acao.href} value={acao.label} onSelect={() => ir(acao.href)}>
+                <acao.icon className="size-4" />
+                {acao.label}
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        )}
+
         <CommandSeparator />
         <CommandGroup heading="Tema">
           <CommandItem value="Tema claro" onSelect={() => setTheme("light")}>

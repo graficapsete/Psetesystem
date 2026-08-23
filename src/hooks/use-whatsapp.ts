@@ -57,9 +57,14 @@ export interface MensagemItem {
   statusEnvio: string | null;
 }
 
+export type TipoConversa = "INDIVIDUAL" | "GRUPO";
+
 export interface ConversaListItem {
   id: string;
   telefone: string | null;
+  tipo: TipoConversa;
+  /** Nome do contato no WhatsApp (pushName) ou assunto do grupo. */
+  nomeContato: string | null;
   naoLidas: number;
   atualizadaEm: string;
   criadoEm: string;
@@ -72,6 +77,8 @@ export interface ConversaListItem {
 export interface ConversaDetalhe {
   id: string;
   telefone: string | null;
+  tipo: TipoConversa;
+  nomeContato: string | null;
   naoLidas: number;
   cliente: { id: string; nome: string } | null;
   lead: { id: string; nome: string } | null;

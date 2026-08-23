@@ -1,8 +1,8 @@
-import { readFile } from "fs/promises";
 import path from "path";
 import { NextRequest, NextResponse } from "next/server";
 import { requireSession, authErrorResponse } from "@/lib/auth/permissions";
 import { getMidiaConversaParaDownload } from "@/server/services/conversa-midia.service";
+import { lerArquivo } from "@/server/services/storage.service";
 
 // Mesmo padrão de segurança de src/app/api/pcp/ordens/[id]/arquivos/[arquivoId]/route.ts:
 // só tipos comprovadamente seguros pra abrir inline no navegador; o resto força download.
@@ -15,8 +15,8 @@ export async function GET(
   try {
     const { id, mensagemId } = await params;
     const session = await requireSession(["ADMIN", "VENDEDOR"]);
-    const { mensagem, caminho } = await getMidiaConversaParaDownload(session.empresaId, id, mensagemId);
-    const buffer = await readFile(caminho);
+    const { mensagem, ref } = await getMidiaConversaParaDownload(session.empresaId, id, mensagemId);
+    const buffer = await lerArquivo(session.empresaId, ref);
     const nomeArquivo = mensagem.midiaNomeArquivo ?? "arquivo";
     const extensao = path.extname(nomeArquivo).toLowerCase();
     const disposicao = EXTENSOES_SEGURAS_PARA_INLINE.has(extensao) ? "inline" : "attachment";

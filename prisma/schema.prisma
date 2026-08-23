@@ -67,6 +67,7 @@ model Empresa {
   conversas              Conversa[]
   configWhatsApp         ConfiguracaoWhatsApp?
   configIA               ConfiguracaoIA?
+  configDrive            ConfiguracaoDrive?
 }
 
 model Usuario {
@@ -132,6 +133,8 @@ model Funcionario {
   email              String?
   ativo              Boolean  @default(true)
   percentualComissao Float?
+  /// Como este funcionário assina as mensagens do WhatsApp. Vazio = usa o primeiro nome.
+  assinatura         String?
   criadoEm           DateTime @default(now())
 
   empresa Empresa  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
@@ -144,6 +147,7 @@ model Funcionario {
   oportunidades           Oportunidade[]
   apontamentos            ApontamentoProducao[]
   conversasAtendidas      Conversa[]
+  mensagensEnviadas       Mensagem[]
 
   @@index([empresaId])
 }
@@ -484,6 +488,9 @@ model Orcamento {
   clienteId                  String
   vendedorId                 String
   atendenteId                String?
+  /// Conversa de WhatsApp que originou este orçamento, quando ele nasceu do atendimento.
+  /// Antes disso a ligação orçamento↔conversa só existia de forma transitiva, pelo Cliente.
+  conversaId                 String?
   enderecoEntregaId          String?
   numero                     Int
   versao                     Int                    @default(1)
@@ -519,6 +526,7 @@ model Orcamento {
   cliente           Cliente                   @relation(fields: [clienteId], references: [id])
   vendedor          Funcionario               @relation("Vendedor", fields: [vendedorId], references: [id])
   atendente         Funcionario?              @relation("Atendente", fields: [atendenteId], references: [id])
+  conversa          Conversa?                 @relation(fields: [conversaId], references: [id])
   enderecoEntrega   ClienteEndereco?          @relation(fields: [enderecoEntregaId], references: [id])
   formaPagamentoRef FormaPagamento?           @relation(fields: [formaPagamentoId], references: [id])
   itens             OrcamentoItem[]
@@ -671,6 +679,9 @@ model OrdemProducao {
   boardId          String
   colunaId         String
   numero           Int
+  /// Pasta desta OS no Google Drive, criada no primeiro upload de arte. Guardada aqui pra
+  /// não refazer o find-or-create a cada envio e pra sobreviver a uma renomeação do cliente.
+  driveFolderId    String?
   posicao          Int          @default(0)
   prioridade       PrioridadeOP @default(NORMAL)
   prazoEntrega     DateTime?
@@ -754,6 +765,9 @@ model ArquivoArte {
   ordemProducaoId String
   nomeArquivo     String
   nomeArmazenado  String
+  /// Id do arquivo no Google Drive — null significa que o arquivo está em disco local
+  /// (uploads/), que continua sendo o fallback e o formato de todos os arquivos antigos.
+  driveFileId     String?
   mimeType        String
   tamanhoBytes    Int
   enviadoPorId    String?
@@ -1044,6 +1058,13 @@ enum CanalConversa {
   MANUAL
 }
 
+/// Conversa individual com uma pessoa x conversa de grupo do WhatsApp. Grupos não têm
+/// telefone (o JID deles não é um número), não disparam chatbot e ficam numa aba separada.
+enum TipoConversa {
+  INDIVIDUAL
+  GRUPO
+}
+
 /// Conversa com um contato — hoje só WhatsApp de verdade (via Evolution API),
 /// mas pode existir sem nenhum Lead/Oportunidade/Cliente vinculado ainda (ex.:
 /// número novo escrevendo pela primeira vez, antes de virar Lead).
@@ -1058,9 +1079,19 @@ model Conversa {
   /// dois vendedores "assumirem" a mesma conversa ao mesmo tempo — ver assumirConversa().
   atendidoPorId        String?
   canal                CanalConversa
+  tipo                 TipoConversa  @default(INDIVIDUAL)
   /// Telefone normalizado (só dígitos, com DDI) — usado para casar com Cliente/Lead e para exibir.
+  /// Fica null em conversa de GRUPO: o identificador de um grupo não é um número de telefone.
   telefone             String?
-  identificadorExterno String? // ex.: JID do WhatsApp (5511999999999@s.whatsapp.net) / thread id do provedor
+  /// JID cru do WhatsApp — `5511999999999@s.whatsapp.net` ou `120363...@g.us`. É a identidade
+  /// real da conversa: é por ele que se responde (grupo não aceita telefone) e é a chave única
+  /// que impede duas conversas para o mesmo contato.
+  identificadorExterno String?
+  /// Nome que o contato usa no WhatsApp (pushName) ou assunto do grupo — usado para exibir
+  /// quando não há Cliente/Lead vinculado, no lugar de mostrar os dígitos do telefone.
+  nomeContato          String?
+  /// Pasta desta conversa no Google Drive, criada no primeiro anexo — mesmo motivo de OrdemProducao.driveFolderId.
+  driveFolderId        String?
   naoLidas             Int           @default(0)
   criadoEm             DateTime      @default(now())
   atualizadaEm         DateTime      @updatedAt
@@ -1071,7 +1102,12 @@ model Conversa {
   oportunidade Oportunidade? @relation(fields: [oportunidadeId], references: [id])
   atendidoPor  Funcionario?  @relation(fields: [atendidoPorId], references: [id])
   mensagens    Mensagem[]
+  orcamentos   Orcamento[]
 
+  /// Chave de identidade da conversa. É o que permite trocar o find-or-create (que era uma
+  /// corrida read-then-create) por um upsert atômico, tornando conversa duplicada impossível.
+  /// Linhas com NULL não colidem entre si no Postgres, então histórico sem JID convive.
+  @@unique([empresaId, identificadorExterno])
   @@index([empresaId, atualizadaEm])
   @@index([empresaId, telefone])
   @@index([oportunidadeId])
@@ -1086,13 +1122,27 @@ enum DirecaoMensagem {
 model Mensagem {
   id                String          @id @default(cuid())
   conversaId        String
+  /// Id da mensagem no WhatsApp (key.id), gravado nos dois sentidos. É o que garante
+  /// idempotência: o Baileys reentrega a mesma mensagem em operação normal, e o eco da
+  /// mensagem que nós mesmos enviamos volta pelo webhook como fromMe — a chave única
+  /// descarta os dois casos sozinha. Null em nota interna e no histórico anterior.
+  idExterno         String?
   direcao           DirecaoMensagem
   conteudo          String
-  autorNome         String? // nome de quem enviou (contato, no caso de ENTRADA) — informativo
+  /// Nome de quem enviou: o contato (ENTRADA, do pushName) ou o funcionário (SAIDA).
+  autorNome         String?
+  /// Funcionário que enviou — só em SAIDA e nota interna feitas por gente pelo sistema.
+  /// Fica null em mensagem de chatbot/automação e em resposta dada pelo celular.
+  autorFuncionarioId String?
   /// Nota interna: visível só para a equipe dentro do sistema, nunca enviada pela Evolution API.
   interna           Boolean         @default(false)
   /// Anexo (no máximo 1 por mensagem, igual ao comportamento nativo do WhatsApp).
-  midiaUrl          String? // caminho relativo dentro de uploads/, resolvido pelo service de storage
+  /// Caminho relativo dentro de uploads/, sempre com "/". Continua sendo preenchido mesmo
+  /// quando o arquivo foi pro Drive (é o caminho que ele teria em disco) e segue valendo
+  /// como o "tem anexo?" das consultas — quem manda no local de leitura é midiaDriveFileId.
+  midiaUrl          String?
+  /// Id do arquivo no Google Drive — null significa que a mídia está em disco local (midiaUrl).
+  midiaDriveFileId  String?
   midiaTipo         String? // "IMAGEM" | "DOCUMENTO" | "AUDIO" | "VIDEO"
   midiaNomeArquivo  String?
   midiaMimeType     String?
@@ -1100,8 +1150,10 @@ model Mensagem {
   enviadaEm         DateTime        @default(now())
   statusEnvio       String? // "ENVIADA" | "ENTREGUE" | "LIDA" | "FALHA"
 
-  conversa Conversa @relation(fields: [conversaId], references: [id], onDelete: Cascade)
+  conversa      Conversa     @relation(fields: [conversaId], references: [id], onDelete: Cascade)
+  autorFuncionario Funcionario? @relation(fields: [autorFuncionarioId], references: [id])
 
+  @@unique([conversaId, idExterno])
   @@index([conversaId])
 }
 
@@ -1132,6 +1184,10 @@ model ConfiguracaoWhatsApp {
   automacaoOrcamentoAprovadoTexto String?
   automacaoOpConcluidaAtiva       Boolean @default(false)
   automacaoOpConcluidaTexto       String?
+
+  /// Anexa a assinatura do vendedor no fim das mensagens enviadas por gente pelo sistema.
+  /// Chatbot e automações nunca assinam, mesmo com isto ligado.
+  assinaturaAtiva Boolean @default(false)
 
   atualizadoEm DateTime @updatedAt
 
@@ -1165,6 +1221,31 @@ model ConfiguracaoIA {
   ativo               Boolean  @default(true)
   criadoEm            DateTime @default(now())
   atualizadoEm        DateTime @updatedAt
+
+  empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+}
+
+/// Conexão OAuth com o Google Drive, por empresa. O refresh token fica cifrado em repouso
+/// (src/lib/crypto.ts) e nunca sai do servidor — a rota só devolve um estado mascarado.
+/// Com a conexão ausente, desligada ou quebrada, o upload cai no disco local (uploads/),
+/// que continua sendo o fallback: nada no sistema depende do Drive estar de pé.
+model ConfiguracaoDrive {
+  id                  String    @id @default(cuid())
+  empresaId           String    @unique
+  /// Refresh token do OAuth, cifrado. null = conta ainda não conectada.
+  refreshTokenCifrada String?
+  /// E-mail da conta Google conectada — só para exibir "conectado como ..." na tela.
+  contaEmail          String?
+  /// Id da pasta raiz no Drive, criada por nós. Se o usuário apagar a pasta, o id fica
+  /// inválido e é recriado na próxima tentativa de upload.
+  pastaRaizId         String?
+  pastaRaizNome       String    @default("Sistema Psete")
+  ativo               Boolean   @default(true)
+  /// Última falha de autenticação (ex.: invalid_grant). Preenchido = a tela pede "reconecte a conta".
+  erroUltimaChamada   String?
+  conectadoEm         DateTime?
+  criadoEm            DateTime  @default(now())
+  atualizadoEm        DateTime  @updatedAt
 
   empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
 }

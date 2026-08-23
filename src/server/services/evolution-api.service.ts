@@ -135,6 +135,56 @@ export async function enviarTexto(
 }
 
 /**
+ * Assunto (nome) de um grupo. O webhook não traz esse dado — o pushName numa mensagem de
+ * grupo é o nome de quem falou, não do grupo — então precisa ser buscado à parte.
+ * Formato assumido da v2 pública, mesma ressalva de incerteza do restante do arquivo.
+ */
+export async function buscarNomeGrupo(
+  config: EvolutionApiConfig,
+  groupJid: string,
+): Promise<EvolutionResult<string>> {
+  const resultado = await chamarEvolutionApi<{ subject?: string }>(
+    config,
+    `/group/findGroupInfos/${encodeURIComponent(config.instanceName)}?groupJid=${encodeURIComponent(groupJid)}`,
+  );
+  if (!resultado.success) return { success: false, error: resultado.error };
+  if (!resultado.data?.subject) return { success: false, error: "A Evolution API não devolveu o nome do grupo." };
+  return { success: true, data: resultado.data.subject };
+}
+
+/**
+ * Baixa a mídia de uma mensagem recebida, já decriptada, em base64.
+ *
+ * A `url` que vem no payload do webhook aponta para o arquivo criptografado (.enc) nos
+ * servidores do WhatsApp: baixá-la direto devolve bytes ilegíveis. A chave de decriptação
+ * fica com a instância, então é ela que precisa fazer esse trabalho.
+ *
+ * Formato do corpo assumido a partir da documentação pública da v2 — mesma ressalva de
+ * incerteza das demais funções deste arquivo. Se a instância real recusar, o erro aparece
+ * no log de quem chama e a mensagem é registrada sem o anexo, em vez de se perder.
+ */
+export async function baixarMidiaPorId(
+  config: EvolutionApiConfig,
+  idMensagem: string,
+  remoteJid: string,
+): Promise<EvolutionResult<string>> {
+  const resultado = await chamarEvolutionApi<{ base64?: string }>(
+    config,
+    `/chat/getBase64FromMediaMessage/${encodeURIComponent(config.instanceName)}`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        message: { key: { id: idMensagem, remoteJid } },
+        convertToMp4: false,
+      }),
+    },
+  );
+  if (!resultado.success) return { success: false, error: resultado.error };
+  if (!resultado.data?.base64) return { success: false, error: "A Evolution API não devolveu o conteúdo da mídia." };
+  return { success: true, data: resultado.data.base64 };
+}
+
+/**
  * Envia mídia (imagem/documento/áudio/vídeo) em base64 — o arquivo já fica salvo localmente
  * (uploads/), então enviamos o conteúdo lido do disco em vez de expor uma URL pública.
  * Endpoint/formato assumidos pela v2 pública da Evolution API, mesma ressalva de incerteza

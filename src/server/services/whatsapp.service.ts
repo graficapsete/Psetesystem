@@ -1,5 +1,3 @@
-import { readFile } from "fs/promises";
-import path from "path";
 import { prisma } from "@/lib/prisma";
 import { normalizarTelefoneBR } from "@/lib/utils";
 import type { ConfiguracaoWhatsAppInput, RegraChatbotInput, IniciarConversaInput } from "@/lib/validators/whatsapp.schema";
@@ -10,11 +8,13 @@ import {
   configurarWebhook,
   enviarTexto,
   enviarMedia,
+  baixarMidiaPorId,
+  buscarNomeGrupo,
   type EvolutionApiConfig,
 } from "./evolution-api.service";
-import { uploadMidiaConversa, salvarMidiaRecebida, type TipoMidia } from "./conversa-midia.service";
+import { uploadMidiaConversa, salvarMidiaRecebida, type MetadataMidia } from "./conversa-midia.service";
+import { lerArquivo } from "./storage.service";
 
-const UPLOADS_ROOT = path.join(process.cwd(), "uploads");
 
 export async function getConfiguracaoWhatsApp(empresaId: string) {
   const existente = await prisma.configuracaoWhatsApp.findUnique({
@@ -229,48 +229,126 @@ async function encontrarLeadPorTelefone(empresaId: string, telefoneNormalizado: 
   return candidatos.find((l) => l.telefone && normalizarTelefoneBR(l.telefone) === telefoneNormalizado);
 }
 
-/** Busca uma conversa existente por telefone ou cria uma nova, tentando linkar Cliente/Lead automaticamente pelo telefone. */
-async function encontrarOuCriarConversaPorTelefone(
+/**
+ * Quem está enviando, quando o envio parte de uma pessoa pelo sistema. Ausente em mensagem
+ * de chatbot/automação — é essa ausência que distingue robô de gente, tanto para a assinatura
+ * quanto para o registro de autoria.
+ */
+export interface AutorEnvio {
+  funcionarioId: string;
+  /** Nome exibido na bolha da mensagem. */
+  nome: string;
+  /** Como assina no fim da mensagem (Funcionario.assinatura ou o primeiro nome). */
+  assinatura: string;
+}
+
+/** Identidade de uma conversa do WhatsApp, extraída do JID pelo webhook. */
+export interface IdentidadeConversa {
+  /** JID cru: `5511999999999@s.whatsapp.net` ou `120363...@g.us`. */
+  jid: string;
+  tipo: "INDIVIDUAL" | "GRUPO";
+  /** Só dígitos, com DDI. Null em grupo — o identificador de um grupo não é telefone. */
+  telefone: string | null;
+  /** Em grupo, o JID de quem falou. */
+  participante: string | null;
+}
+
+/**
+ * Monta o autor do envio a partir do usuário logado. Devolve null quando o usuário não está
+ * vinculado a um funcionário — nesse caso a mensagem sai sem assinatura e sem atribuição,
+ * em vez de falhar.
+ */
+export async function autorDoUsuario(empresaId: string, usuarioId: string): Promise<AutorEnvio | null> {
+  const funcionario = await prisma.funcionario.findFirst({
+    where: { empresaId, usuarioId },
+    select: { id: true, nome: true, assinatura: true },
+  });
+  if (!funcionario) return null;
+  return {
+    funcionarioId: funcionario.id,
+    nome: funcionario.nome,
+    // Sem assinatura configurada, usa o primeiro nome — "— Rodrigo" lê melhor que o nome completo.
+    assinatura: funcionario.assinatura?.trim() || funcionario.nome.trim().split(/\s+/)[0],
+  };
+}
+
+/** Monta a identidade a partir de um telefone digitado por uma pessoa (fluxo manual). */
+export function identidadeDeTelefone(telefone: string): IdentidadeConversa | null {
+  const normalizado = normalizarTelefoneBR(telefone);
+  if (!normalizado) return null;
+  return {
+    jid: `${normalizado}@s.whatsapp.net`,
+    tipo: "INDIVIDUAL",
+    telefone: normalizado,
+    participante: null,
+  };
+}
+
+/**
+ * Encontra ou cria a conversa pelo JID, de forma atômica.
+ *
+ * Antes eram três read-then-create diferentes (aqui, em iniciarConversa e via automação),
+ * todas passíveis de criar conversa duplicada quando duas mensagens chegavam ao mesmo tempo
+ * — o que é comum (cliente manda texto e foto juntos). O upsert sobre a chave única
+ * [empresaId, identificadorExterno] resolve no banco, não na aplicação.
+ */
+async function encontrarOuCriarConversa(
   empresaId: string,
-  telefoneNormalizado: string,
-  identificadorExterno?: string,
+  identidade: IdentidadeConversa,
+  extras?: { clienteId?: string | null; leadId?: string | null; nomeContato?: string | null },
 ) {
-  const existente = await prisma.conversa.findFirst({ where: { empresaId, telefone: telefoneNormalizado } });
+  const existente = await prisma.conversa.findUnique({
+    where: { empresaId_identificadorExterno: { empresaId, identificadorExterno: identidade.jid } },
+  });
   if (existente) return existente;
 
-  const [cliente, lead] = await Promise.all([
-    encontrarClientePorTelefone(empresaId, telefoneNormalizado),
-    encontrarLeadPorTelefone(empresaId, telefoneNormalizado),
-  ]);
+  // Só vale procurar Cliente/Lead por telefone em conversa individual — grupo não tem telefone.
+  const [cliente, lead] =
+    identidade.tipo === "INDIVIDUAL" && identidade.telefone
+      ? await Promise.all([
+          encontrarClientePorTelefone(empresaId, identidade.telefone),
+          encontrarLeadPorTelefone(empresaId, identidade.telefone),
+        ])
+      : [undefined, undefined];
 
-  return prisma.conversa.create({
-    data: {
+  return prisma.conversa.upsert({
+    where: { empresaId_identificadorExterno: { empresaId, identificadorExterno: identidade.jid } },
+    // Se outra requisição criou a conversa entre o findUnique e o upsert, cai aqui e não
+    // duplica. Update vazio de propósito: quem já existe não é sobrescrito.
+    update: {},
+    create: {
       empresaId,
-      telefone: telefoneNormalizado,
-      identificadorExterno: identificadorExterno ?? null,
+      identificadorExterno: identidade.jid,
+      tipo: identidade.tipo,
+      telefone: identidade.telefone,
+      nomeContato: extras?.nomeContato ?? null,
       canal: "WHATSAPP",
-      clienteId: cliente?.id ?? null,
-      leadId: lead?.id ?? null,
+      clienteId: extras?.clienteId ?? cliente?.id ?? null,
+      leadId: extras?.leadId ?? lead?.id ?? null,
     },
   });
 }
 
-export async function iniciarConversa(empresaId: string, data: IniciarConversaInput) {
-  const telefone = normalizarTelefoneBR(data.telefone);
-  if (!telefone) throw new Error("Telefone inválido");
-
-  let conversa = await prisma.conversa.findFirst({ where: { empresaId, telefone } });
-  if (!conversa) {
-    conversa = await prisma.conversa.create({
-      data: {
-        empresaId,
-        telefone,
-        canal: "WHATSAPP",
-        clienteId: data.clienteId || null,
-        leadId: data.leadId || null,
-      },
-    });
+/** Para onde a Evolution API deve enviar: grupo usa o JID, contato individual usa o telefone. */
+function destinatarioDe(conversa: { tipo: string; telefone: string | null; identificadorExterno: string | null }): string {
+  if (conversa.tipo === "GRUPO") {
+    if (!conversa.identificadorExterno) throw new Error("Esta conversa de grupo não tem identificador");
+    return conversa.identificadorExterno;
   }
+  if (!conversa.telefone) throw new Error("Esta conversa não tem telefone associado");
+  return conversa.telefone;
+}
+
+export async function iniciarConversa(empresaId: string, data: IniciarConversaInput) {
+  const identidade = identidadeDeTelefone(data.telefone);
+  if (!identidade) throw new Error("Telefone inválido");
+
+  // Passa pela mesma função do webhook: elimina a corrida que existia aqui e ganha de brinde
+  // o vínculo automático com Cliente/Lead, que este caminho não fazia.
+  const conversa = await encontrarOuCriarConversa(empresaId, identidade, {
+    clienteId: data.clienteId || null,
+    leadId: data.leadId || null,
+  });
 
   if (data.textoInicial) {
     await enviarMensagem(empresaId, conversa.id, data.textoInicial);
@@ -288,32 +366,46 @@ export async function enviarMensagem(
   empresaId: string,
   conversaId: string,
   texto: string,
-  opts?: { interna?: boolean },
+  opts?: { interna?: boolean; autor?: AutorEnvio },
 ) {
   const conversa = await prisma.conversa.findFirst({ where: { id: conversaId, empresaId } });
   if (!conversa) throw new Error("Conversa não encontrada");
 
   if (opts?.interna) {
     await prisma.mensagem.create({
-      data: { conversaId, direcao: "SAIDA", conteudo: texto, interna: true },
+      data: {
+        conversaId,
+        direcao: "SAIDA",
+        conteudo: texto,
+        interna: true,
+        autorNome: opts.autor?.nome ?? null,
+        autorFuncionarioId: opts.autor?.funcionarioId ?? null,
+      },
     });
     await prisma.conversa.update({ where: { id: conversaId }, data: { atualizadaEm: new Date() } });
     return { ok: true };
   }
 
-  if (!conversa.telefone) throw new Error("Esta conversa não tem telefone associado");
-
   const config = await getConfiguracaoWhatsApp(empresaId);
   const evolutionConfig = paraEvolutionConfig(config);
   if (!evolutionConfig) throw new Error("WhatsApp não está configurado para esta empresa");
 
-  const resultado = await enviarTexto(evolutionConfig, conversa.telefone, texto);
+  // Só assina quando quem enviou é gente. Chatbot e automações chamam esta mesma função sem
+  // autor, e assinar uma resposta automática com o nome de um vendedor seria mentira.
+  const textoFinal = opts?.autor && config.assinaturaAtiva ? `${texto}\n\n— ${opts.autor.assinatura}` : texto;
+
+  const resultado = await enviarTexto(evolutionConfig, destinatarioDe(conversa), textoFinal);
 
   await prisma.mensagem.create({
     data: {
       conversaId,
+      // Id devolvido pela Evolution API: é o que faz o eco desta mensagem (que volta pelo
+      // webhook como fromMe) ser descartado pela chave única em vez de duplicar.
+      idExterno: resultado.data?.id ?? null,
       direcao: "SAIDA",
-      conteudo: texto,
+      conteudo: textoFinal,
+      autorNome: opts?.autor?.nome ?? null,
+      autorFuncionarioId: opts?.autor?.funcionarioId ?? null,
       statusEnvio: resultado.success ? "ENVIADA" : "FALHA",
     },
   });
@@ -324,28 +416,31 @@ export async function enviarMensagem(
 }
 
 /**
- * Envia uma mídia (imagem/documento/áudio/vídeo) já salva em disco (ver uploadMidiaConversa)
- * pela Evolution API e grava a Mensagem com os campos midia*. Função irmã de enviarMensagem
- * em vez de um parâmetro a mais nela — enviarMensagem é chamada em 4 lugares diferentes
- * (iniciarConversa, processarChatbot, dispararAutomacao, rota de mensagens) e mudar sua
- * assinatura arriscaria regressão nesses fluxos de automação já em produção.
+ * Envia uma mídia (imagem/documento/áudio/vídeo) já armazenada (ver uploadMidiaConversa —
+ * pode estar no Google Drive ou em disco) pela Evolution API e grava a Mensagem com os
+ * campos midia*. Função irmã de enviarMensagem em vez de um parâmetro a mais nela —
+ * enviarMensagem é chamada em 4 lugares diferentes (iniciarConversa, processarChatbot,
+ * dispararAutomacao, rota de mensagens) e mudar sua assinatura arriscaria regressão nesses
+ * fluxos de automação já em produção.
  */
 export async function enviarMensagemComMidia(
   empresaId: string,
   conversaId: string,
-  midia: { caminhoRelativo: string; nomeArquivo: string; mimeType: string; tamanhoBytes: number; tipo: TipoMidia },
+  midia: MetadataMidia,
   legenda?: string,
 ) {
   const conversa = await prisma.conversa.findFirst({ where: { id: conversaId, empresaId } });
   if (!conversa) throw new Error("Conversa não encontrada");
-  if (!conversa.telefone) throw new Error("Esta conversa não tem telefone associado");
 
   const config = await getConfiguracaoWhatsApp(empresaId);
   const evolutionConfig = paraEvolutionConfig(config);
   if (!evolutionConfig) throw new Error("WhatsApp não está configurado para esta empresa");
 
-  const buffer = await readFile(path.join(UPLOADS_ROOT, midia.caminhoRelativo));
-  const resultado = await enviarMedia(evolutionConfig, conversa.telefone, {
+  const buffer = await lerArquivo(empresaId, {
+    caminhoRelativo: midia.caminhoRelativo,
+    driveFileId: midia.driveFileId,
+  });
+  const resultado = await enviarMedia(evolutionConfig, destinatarioDe(conversa), {
     base64: buffer.toString("base64"),
     mimetype: midia.mimeType,
     tipo: midia.tipo,
@@ -356,9 +451,11 @@ export async function enviarMensagemComMidia(
   await prisma.mensagem.create({
     data: {
       conversaId,
+      idExterno: resultado.data?.id ?? null,
       direcao: "SAIDA",
       conteudo: legenda ?? "",
       midiaUrl: midia.caminhoRelativo,
+      midiaDriveFileId: midia.driveFileId,
       midiaTipo: midia.tipo,
       midiaNomeArquivo: midia.nomeArquivo,
       midiaMimeType: midia.mimeType,
@@ -379,6 +476,30 @@ export async function enviarMidiaAnexada(empresaId: string, conversaId: string, 
 }
 
 /**
+ * Descobre e grava o nome de um grupo. Best-effort: se a Evolution API não responder, a
+ * conversa segue com o rótulo genérico em vez de travar o recebimento da mensagem.
+ * Exportada porque também é usada pelo backfill dos grupos que já existiam.
+ */
+export async function resolverNomeGrupo(empresaId: string, conversaId: string, jid: string): Promise<string | null> {
+  try {
+    const config = await getConfiguracaoWhatsApp(empresaId);
+    const evolutionConfig = paraEvolutionConfig(config);
+    if (!evolutionConfig) return null;
+
+    const resultado = await buscarNomeGrupo(evolutionConfig, jid);
+    if (!resultado.success || !resultado.data) {
+      console.error("[whatsapp] não foi possível obter o nome do grupo:", resultado.error);
+      return null;
+    }
+    await prisma.conversa.update({ where: { id: conversaId }, data: { nomeContato: resultado.data } });
+    return resultado.data;
+  } catch (error) {
+    console.error("[whatsapp] erro ao resolver nome do grupo:", error);
+    return null;
+  }
+}
+
+/**
  * Ponto de entrada do webhook: registra a mensagem recebida, linka
  * Cliente/Lead pelo telefone quando possível, e dispara o chatbot (se ativo)
  * em seguida. Retorna a conversa para o chamador (rota) poder logar/depurar.
@@ -386,38 +507,85 @@ export async function enviarMidiaAnexada(empresaId: string, conversaId: string, 
 export async function registrarMensagemEntrada(
   empresaId: string,
   dados: {
-    telefone: string;
+    identidade: IdentidadeConversa;
+    idExterno?: string | null;
+    /** Mensagem que saiu deste número: eco de um envio nosso ou resposta dada pelo celular. */
+    propria?: boolean;
     texto?: string;
     nomeContato?: string;
-    identificadorExterno?: string;
-    midia?: { url: string; mimeType: string; nomeArquivo?: string };
+    enviadaEm?: Date;
+    midia?: { mimeType: string; nomeArquivo?: string };
   },
 ) {
-  const telefone = normalizarTelefoneBR(dados.telefone);
-  if (!telefone) throw new Error("Telefone inválido no payload do webhook");
+  const conversa = await encontrarOuCriarConversa(empresaId, dados.identidade, {
+    nomeContato: dados.nomeContato ?? null,
+  });
 
-  const conversa = await encontrarOuCriarConversaPorTelefone(empresaId, telefone, dados.identificadorExterno);
+  // Idempotência: se esta mensagem já foi registrada, para aqui. Cobre a reentrega natural do
+  // Baileys (notify + append) e o eco das mensagens que nós mesmos enviamos.
+  if (dados.idExterno) {
+    const jaRegistrada = await prisma.mensagem.findUnique({
+      where: { conversaId_idExterno: { conversaId: conversa.id, idExterno: dados.idExterno } },
+      select: { id: true },
+    });
+    if (jaRegistrada) return conversa;
+  }
+
+  // Em conversa individual o pushName é o nome do contato e vale promover pra identificar a
+  // conversa. Em grupo é o nome de quem falou — batizaria o grupo com o nome do participante,
+  // então o nome do grupo é buscado à parte, uma vez só.
+  if (dados.identidade.tipo === "INDIVIDUAL") {
+    if (dados.nomeContato && conversa.nomeContato !== dados.nomeContato) {
+      await prisma.conversa
+        .update({ where: { id: conversa.id }, data: { nomeContato: dados.nomeContato } })
+        .catch(() => {});
+    }
+  } else if (!conversa.nomeContato) {
+    await resolverNomeGrupo(empresaId, conversa.id, dados.identidade.jid);
+  }
 
   let metadataMidia: Awaited<ReturnType<typeof salvarMidiaRecebida>> | null = null;
-  if (dados.midia) {
+  if (dados.midia && dados.idExterno) {
     try {
-      const resposta = await fetch(dados.midia.url);
-      if (resposta.ok) {
-        const buffer = Buffer.from(await resposta.arrayBuffer());
-        metadataMidia = await salvarMidiaRecebida(empresaId, conversa.id, buffer, dados.midia.mimeType, dados.midia.nomeArquivo);
+      const config = await getConfiguracaoWhatsApp(empresaId);
+      const evolutionConfig = paraEvolutionConfig(config);
+      if (evolutionConfig) {
+        // A URL que vem no payload aponta pro arquivo criptografado (.enc) do WhatsApp —
+        // baixá-la direto devolve bytes ilegíveis. Quem decripta é a própria Evolution API.
+        const base64 = await baixarMidiaPorId(evolutionConfig, dados.idExterno, dados.identidade.jid);
+        if (base64.success && base64.data) {
+          metadataMidia = await salvarMidiaRecebida(
+            empresaId,
+            conversa.id,
+            Buffer.from(base64.data, "base64"),
+            dados.midia.mimeType,
+            dados.midia.nomeArquivo,
+          );
+        } else {
+          console.error("[whatsapp] falha ao baixar mídia recebida:", base64.error);
+        }
       }
-    } catch {
-      // Se o download da mídia falhar, segue registrando só o texto/legenda — não trava o webhook.
+    } catch (error) {
+      // Mídia que não baixa não pode impedir o registro do texto/legenda.
+      console.error("[whatsapp] erro ao processar mídia recebida:", error);
     }
   }
+
+  const ehEntrada = !dados.propria;
 
   await prisma.mensagem.create({
     data: {
       conversaId: conversa.id,
-      direcao: "ENTRADA",
+      idExterno: dados.idExterno ?? null,
+      direcao: ehEntrada ? "ENTRADA" : "SAIDA",
       conteudo: dados.texto ?? "",
-      autorNome: dados.nomeContato ?? null,
+      // Só faz sentido atribuir autor a mensagem de entrada: em fromMe o pushName é o nome do
+      // próprio número da empresa, não de quem digitou.
+      autorNome: ehEntrada ? (dados.nomeContato ?? null) : null,
+      enviadaEm: dados.enviadaEm,
+      statusEnvio: ehEntrada ? null : "ENVIADA",
       midiaUrl: metadataMidia?.caminhoRelativo ?? null,
+      midiaDriveFileId: metadataMidia?.driveFileId ?? null,
       midiaTipo: metadataMidia?.tipo ?? null,
       midiaNomeArquivo: metadataMidia?.nomeArquivo ?? null,
       midiaMimeType: metadataMidia?.mimeType ?? null,
@@ -426,10 +594,15 @@ export async function registrarMensagemEntrada(
   });
   await prisma.conversa.update({
     where: { id: conversa.id },
-    data: { atualizadaEm: new Date(), naoLidas: { increment: 1 } },
+    // Mensagem que saiu daqui não conta como não lida — pelo contrário, indica que já foi vista.
+    data: ehEntrada
+      ? { atualizadaEm: new Date(), naoLidas: { increment: 1 } }
+      : { atualizadaEm: new Date(), naoLidas: 0 },
   });
 
-  if (dados.texto) {
+  // Chatbot só responde pessoa, e só mensagem que chegou. Em grupo ele respondia a qualquer um
+  // que falasse — e a resposta ainda ia pro destinatário errado.
+  if (dados.texto && ehEntrada && dados.identidade.tipo === "INDIVIDUAL") {
     await processarChatbot(empresaId, conversa.id, dados.texto);
   }
 
@@ -518,11 +691,12 @@ export async function dispararAutomacao(
     const regra = mapa[tipo];
     if (!regra.ativa || !regra.texto) return;
 
-    const telefoneNormalizado = normalizarTelefoneBR(telefone);
-    if (!telefoneNormalizado) return;
+    const identidade = identidadeDeTelefone(telefone);
+    if (!identidade) return;
 
-    const conversa = await encontrarOuCriarConversaPorTelefone(empresaId, telefoneNormalizado);
+    const conversa = await encontrarOuCriarConversa(empresaId, identidade);
     const texto = preencherTemplate(regra.texto, variaveis);
+    // Sem autor de propósito: automação não assina com o nome de nenhum vendedor.
     await enviarMensagem(empresaId, conversa.id, texto);
   } catch {
     // Automação é best-effort — nunca deve impedir a ação principal (enviar orçamento, concluir OP etc.).

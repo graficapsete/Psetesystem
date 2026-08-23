@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { ZipArchive } from "archiver";
 import { requireSession, authErrorResponse } from "@/lib/auth/permissions";
 import { listArquivosArteParaZip } from "@/server/services/arquivos-arte.service";
+import { abrirLeituraPreguicosa } from "@/server/services/storage.service";
 
 export async function GET(request: NextRequest) {
   try {
@@ -23,8 +24,10 @@ export async function GET(request: NextRequest) {
     // requisição — loga e segue empacotando o restante.
     archive.on("error", (err) => console.error("Erro ao gerar zip de arquivos de arte:", err));
     archive.on("warning", (err) => console.warn("Aviso ao gerar zip de arquivos de arte:", err));
+    // Stream preguiçoso por entrada: o arquivo (disco ou Drive) só é aberto quando o archiver
+    // chega nele, então nunca há mais de um download do Drive em voo nem o zip inteiro em memória.
     for (const arquivo of arquivos) {
-      archive.file(arquivo.caminho, { name: arquivo.nomeNoZip });
+      archive.append(abrirLeituraPreguicosa(session.empresaId, arquivo.ref), { name: arquivo.nomeNoZip });
     }
     archive.finalize().catch((err) => console.error("Erro ao finalizar zip:", err));
 

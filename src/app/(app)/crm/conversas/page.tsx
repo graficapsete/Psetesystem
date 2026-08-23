@@ -21,6 +21,8 @@ export default async function ConversasPage() {
       initialData={conversas.map((c) => ({
         id: c.id,
         telefone: c.telefone,
+        tipo: c.tipo,
+        nomeContato: c.nomeContato,
         naoLidas: c.naoLidas,
         atualizadaEm: c.atualizadaEm.toISOString(),
         criadoEm: c.criadoEm.toISOString(),

@@ -15,6 +15,7 @@ import {
   Image as ImageIcon,
   Kanban,
   Receipt,
+  Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -44,6 +45,7 @@ import {
   useContextoConversa,
   type ConversaListItem,
   type ConversaDetalhe,
+  type TipoConversa,
   type MensagemItem,
 } from "@/hooks/use-whatsapp";
 import { cn, formatCentavos } from "@/lib/utils";
@@ -84,11 +86,25 @@ function formatarHoraCurta(iso: string): string {
   return data.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
 }
 
-function nomeConversa(c: { cliente: { nome: string } | null; lead: { nome: string } | null; telefone: string | null }): string {
-  return c.cliente?.nome ?? c.lead?.nome ?? c.telefone ?? "Sem telefone";
+/**
+ * Nome exibido da conversa. O nomeContato (pushName do WhatsApp) entra antes do telefone:
+ * para quem escreve pela primeira vez e ainda não tem cadastro, é a única identificação
+ * humana que existe — antes essas conversas apareciam como uma fileira de dígitos.
+ */
+function nomeConversa(c: {
+  cliente: { nome: string } | null;
+  lead: { nome: string } | null;
+  nomeContato: string | null;
+  telefone: string | null;
+  tipo: TipoConversa;
+}): string {
+  const conhecido = c.cliente?.nome ?? c.lead?.nome ?? c.nomeContato;
+  if (conhecido) return conhecido;
+  if (c.tipo === "GRUPO") return "Grupo sem nome";
+  return c.telefone ?? "Sem telefone";
 }
 
-type Filtro = "meus" | "espera" | "todos";
+type Filtro = "meus" | "espera" | "todos" | "grupos";
 
 export function ConversasClient({
   initialData,
@@ -105,11 +121,15 @@ export function ConversasClient({
   const [filtro, setFiltro] = useState<Filtro>("todos");
 
   const totalNaoLidas = conversas.reduce((soma, c) => soma + c.naoLidas, 0);
-  const meusCount = conversas.filter((c) => c.atendidoPor?.id === meuFuncionarioId).length;
-  const esperaCount = conversas.filter((c) => !c.atendidoPor).length;
+  // Grupo é uma conversa de natureza diferente (muita gente, nenhum cliente por trás) e
+  // poluía a fila de atendimento — por isso fica numa aba própria e sai das outras contagens.
+  const individuais = conversas.filter((c) => c.tipo === "INDIVIDUAL");
+  const grupos = conversas.filter((c) => c.tipo === "GRUPO");
+  const meusCount = individuais.filter((c) => c.atendidoPor?.id === meuFuncionarioId).length;
+  const esperaCount = individuais.filter((c) => !c.atendidoPor).length;
 
   const conversasFiltradas = useMemo(() => {
-    let lista = conversas;
+    let lista = filtro === "grupos" ? conversas.filter((c) => c.tipo === "GRUPO") : conversas.filter((c) => c.tipo === "INDIVIDUAL");
     if (filtro === "meus") lista = lista.filter((c) => c.atendidoPor?.id === meuFuncionarioId);
     else if (filtro === "espera") lista = lista.filter((c) => !c.atendidoPor);
 
@@ -153,7 +173,7 @@ export function ConversasClient({
             )}
           >
             <SearchInput value={busca} onChange={setBusca} placeholder="Buscar por nome, telefone ou mensagem" />
-            <div className="flex gap-1.5">
+            <div className="flex flex-wrap gap-1.5">
               <FiltroChip ativo={filtro === "meus"} onClick={() => setFiltro("meus")}>
                 Meus · {meusCount}
               </FiltroChip>
@@ -161,8 +181,13 @@ export function ConversasClient({
                 Em espera · {esperaCount}
               </FiltroChip>
               <FiltroChip ativo={filtro === "todos"} onClick={() => setFiltro("todos")}>
-                Todos · {conversas.length}
+                Todos · {individuais.length}
               </FiltroChip>
+              {grupos.length > 0 && (
+                <FiltroChip ativo={filtro === "grupos"} onClick={() => setFiltro("grupos")}>
+                  Grupos · {grupos.length}
+                </FiltroChip>
+              )}
             </div>
 
             <div className="grid gap-1 overflow-y-auto">
@@ -284,14 +309,25 @@ function ConversaListItemButton({
           <span className="truncate text-sm font-medium">{nome}</span>
           <span className="text-muted-foreground shrink-0 text-[11px]">{formatarHoraCurta(conversa.atualizadaEm)}</span>
         </div>
-        <div className="mt-0.5 flex items-center justify-between gap-2">
-          <BadgeAtendente atendidoPor={conversa.atendidoPor} />
+        <div className="mt-0.5 flex items-center gap-1.5">
+          {conversa.tipo === "GRUPO" ? (
+            <Badge variant="outline" className="h-4.5 shrink-0 gap-1 rounded-full px-1.5 text-[10px]">
+              <Users className="size-2.5" />
+              Grupo
+            </Badge>
+          ) : (
+            <BadgeAtendente atendidoPor={conversa.atendidoPor} />
+          )}
           {conversa.naoLidas > 0 && (
-            <Badge className="h-4.5 shrink-0 rounded-full px-1.5 text-[10px]">{conversa.naoLidas}</Badge>
+            <Badge className="ml-auto h-4.5 shrink-0 rounded-full px-1.5 text-[10px]">{conversa.naoLidas}</Badge>
           )}
         </div>
         <p className="text-muted-foreground mt-0.5 truncate text-xs">
-          {ultimaMsg ? `${ultimaMsg.direcao === "SAIDA" ? "Você: " : ""}${ultimaMsg.conteudo}` : "Sem mensagens"}
+          {/* Nota interna precisa se anunciar como tal: aparecia só como "Você: ..." e dava
+              pra confundir com algo que o cliente recebeu. */}
+          {ultimaMsg
+            ? `${ultimaMsg.interna ? "Nota: " : ultimaMsg.direcao === "SAIDA" ? "Você: " : ""}${ultimaMsg.conteudo}`
+            : "Sem mensagens"}
         </p>
       </div>
     </button>
